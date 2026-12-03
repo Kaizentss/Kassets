@@ -1081,6 +1081,8 @@ const AssetManager = ({ user, onLogout }) => {
   const [botStatus, setBotStatus] = useState('unknown'); // 'ready', 'online', 'offline', 'unknown'
   const [botVersion, setBotVersion] = useState(null);
   const [labelProgress, setLabelProgress] = useState(null); // null | { pct, msg, done, success, error }
+  const [labelCreated, setLabelCreated] = useState(false); // true after a successful Create Label
+  const [returnAddress, setReturnAddress] = useState({ name:'', company:'', address:'', address2:'', city:'', state:'', zipcode:'', phone:'', email:'' });
   const checkBotStatus = async (url) => {
     if (!url) { setBotStatus('unknown'); return; }
     try {
@@ -1152,6 +1154,7 @@ const AssetManager = ({ user, onLogout }) => {
       if (s.default_shipping_location_id) setDefaultShippingLocationId(String(s.default_shipping_location_id));
       if (s.bot_url) { setBotUrl(s.bot_url); checkBotStatus(s.bot_url); }
       if (s.bot_secret) setBotSecret(s.bot_secret);
+      if (s.return_address) setReturnAddress(s.return_address);
     } catch (e) { console.error('Load error:', e); }
   };
 
@@ -1289,7 +1292,7 @@ const AssetManager = ({ user, onLogout }) => {
     localStorage.setItem(userColorKey, JSON.stringify({ brandColor, bgColor1, bgColor2 }));
     // Save company name if master_admin
     if (user.role === 'master_admin') {
-      try { await api('/settings',{method:'PUT',body:JSON.stringify({companyName, defaultShippingLocationId: defaultShippingLocationId||null, botUrl: botUrl||null, botSecret: botSecret||null})}); } catch(e){ alert(e.message); return; }
+      try { await api('/settings',{method:'PUT',body:JSON.stringify({companyName, defaultShippingLocationId: defaultShippingLocationId||null, botUrl: botUrl||null, botSecret: botSecret||null, returnAddress: returnAddress.name ? returnAddress : null})}); } catch(e){ alert(e.message); return; }
     } else if (isAdminRole) {
       try { await api('/settings',{method:'PUT',body:JSON.stringify({defaultShippingLocationId: defaultShippingLocationId||null})}); } catch(e){ alert(e.message); return; }
     }
@@ -2214,7 +2217,7 @@ const AssetManager = ({ user, onLogout }) => {
                           const st = await api('/bot/job-status/'+qr.jobId);
                           if (st.done) {
                             clearInterval(poll);
-                            if (st.success) setLabelProgress({ pct:100, msg:'✅ Label created!', done:true, success:true });
+                            if (st.success) { setLabelProgress({ pct:100, msg:'✅ Label created!', done:true, success:true }); setLabelCreated(true); }
                             else setLabelProgress({ pct:100, msg:'⚠️ '+(st.error||'Failed'), done:true, success:false, error:st.error });
                           } else if (tries > 40) {
                             clearInterval(poll);
@@ -2233,6 +2236,37 @@ const AssetManager = ({ user, onLogout }) => {
                     alert('Address copied! ✅\n\n1. Click "Create a Single Label"\n2. Click "Paste Address" (or Ctrl+V)' + pkg);
                   }
                 }}>🏴‍☠️ Create Label</button>}
+                {editingAsset._loanStatus === 'ready' && labelCreated && botUrl && <button type="button" style={{ padding:'8px 14px', fontSize:12, background:'linear-gradient(135deg,#8b5cf6,#6d28d9)', color:'#fff', fontWeight:600, border:'none', borderRadius:8, cursor:'pointer' }} onClick={async () => {
+                  const s = editingAsset._loanShipTo;
+                  if (!s) { alert('No shipping info.'); return; }
+                  try {
+                    const pkg = { length:editingAsset.pkgLength, width:editingAsset.pkgWidth, height:editingAsset.pkgHeight, weight_lbs:editingAsset.pkgWeightLbs, weight_oz:editingAsset.pkgWeightOz };
+                    const qr = await api('/bot/create-return-label', { method:'POST', body:JSON.stringify({ ship_from:s, package:pkg }) });
+                    if (qr.error) { alert('⚠️ '+(qr.error)); return; }
+                    setLabelProgress({ pct:10, msg:'Sending return label to bot...', done:false });
+                    let tries = 0;
+                    const steps = ['Sending to bot...','Opening Chrome...','Navigating to PirateShip...','Setting Ship From address...','Filling return Ship To...','Filling package details...','Clicking Get Rates...','Saving draft...'];
+                    const poll = setInterval(async () => {
+                      tries++;
+                      const pct = Math.min(10 + tries * 5, 90);
+                      const stepMsg = steps[Math.min(Math.floor(tries/2), steps.length-1)];
+                      setLabelProgress(prev => prev && !prev.done ? { pct, msg:stepMsg, done:false } : prev);
+                      try {
+                        const st = await api('/bot/job-status/'+qr.jobId);
+                        if (st.done) {
+                          clearInterval(poll);
+                          if (st.success) setLabelProgress({ pct:100, msg:'✅ Return label created!', done:true, success:true });
+                          else setLabelProgress({ pct:100, msg:'⚠️ '+(st.error||'Failed'), done:true, success:false, error:st.error });
+                        } else if (tries > 50) {
+                          clearInterval(poll);
+                          setLabelProgress({ pct:100, msg:'⏰ Timed out', done:true, success:false, error:'Bot took too long.' });
+                        }
+                      } catch(pe) { if (tries > 50) clearInterval(poll); }
+                    }, 3000);
+                  } catch(e) {
+                    alert('⚠️ '+(e.message||'Could not send return label request.'));
+                  }
+                }}>↩️ Return Label</button>}
               </div>
               {labelProgress && <div style={{ marginTop:8, padding:'10px 12px', background:'rgba(100,116,139,0.1)', borderRadius:10, border:'1px solid rgba(100,116,139,0.2)' }}>
                 <div style={{ display:'flex', justifyContent:'space-between', marginBottom:6, fontSize:12 }}>
@@ -2381,7 +2415,22 @@ const AssetManager = ({ user, onLogout }) => {
                   <label style={{ fontSize:12, color:'#64748b', display:'block', marginBottom:4 }}>Bot Secret</label>
                   <input className="input-field" type="password" placeholder="Matching secret from bot config.json" value={botSecret} onChange={e => setBotSecret(e.target.value)} style={{ fontSize:13 }} />
                 </div>
-                <button className="btn-secondary" style={{ width:'100%', fontSize:12 }} onClick={() => {
+                <div style={{ marginTop:12, borderTop:'1px solid var(--border-color)', paddingTop:12 }}>
+                  <label style={{ fontSize:12, color:'#fbbf24', display:'block', marginBottom:8, fontWeight:600 }}>↩️ Return Label Address (Ship To for returns)</label>
+                  <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:8 }}>
+                    <input className="input-field" placeholder="Name *" value={returnAddress.name} onChange={e => setReturnAddress({...returnAddress, name:e.target.value})} style={{ fontSize:12 }} />
+                    <input className="input-field" placeholder="Company" value={returnAddress.company} onChange={e => setReturnAddress({...returnAddress, company:e.target.value})} style={{ fontSize:12 }} />
+                    <input className="input-field" placeholder="Address *" value={returnAddress.address} onChange={e => setReturnAddress({...returnAddress, address:e.target.value})} style={{ fontSize:12, gridColumn:'1/-1' }} />
+                    <input className="input-field" placeholder="Apt/Suite" value={returnAddress.address2} onChange={e => setReturnAddress({...returnAddress, address2:e.target.value})} style={{ fontSize:12 }} />
+                    <input className="input-field" placeholder="City *" value={returnAddress.city} onChange={e => setReturnAddress({...returnAddress, city:e.target.value})} style={{ fontSize:12 }} />
+                    <input className="input-field" placeholder="State *" value={returnAddress.state} onChange={e => setReturnAddress({...returnAddress, state:e.target.value})} style={{ fontSize:12 }} />
+                    <input className="input-field" placeholder="ZIP *" value={returnAddress.zipcode} onChange={e => setReturnAddress({...returnAddress, zipcode:e.target.value})} style={{ fontSize:12 }} />
+                    <input className="input-field" placeholder="Phone" value={returnAddress.phone} onChange={e => setReturnAddress({...returnAddress, phone:e.target.value})} style={{ fontSize:12 }} />
+                    <input className="input-field" placeholder="Email" value={returnAddress.email} onChange={e => setReturnAddress({...returnAddress, email:e.target.value})} style={{ fontSize:12 }} />
+                  </div>
+                  <p style={{ fontSize:10, color:'#64748b', marginTop:4 }}>This address is used as the "Ship To" when creating return labels. The client's address becomes the "Ship From".</p>
+                </div>
+                <button className="btn-secondary" style={{ width:'100%', fontSize:12, marginTop:12 }} onClick={() => {
                   const token = localStorage.getItem('kassets_token');
                   window.open('/api/download-bot?token='+token, '_blank');
                 }}>⬇️ Download Bot Installer (ZIP)</button>

@@ -282,9 +282,22 @@ def create_label_draft(ship_to, package):
             fill_by_name('packagePreset.packageDetails.package.dimensionX', package.get('length', ''))
             fill_by_name('packagePreset.packageDetails.package.dimensionY', package.get('width', ''))
             fill_by_name('packagePreset.packageDetails.package.dimensionZ', package.get('height', ''))
-            fill_by_name('packagePreset.packageDetails.package.weight.pounds', package.get('weight_lbs', ''))
-            fill_by_name('packagePreset.packageDetails.package.weight.ounces', package.get('weight_oz', ''))
+            fill_by_name('packagePreset.packageDetails.package.weightPounds', package.get('weight_lbs', ''))
+            fill_by_name('packagePreset.packageDetails.package.weightOunces', package.get('weight_oz', ''))
             log.info(f'Filled package dimensions: {package}')
+
+        # Dismiss "Save address?" popup if it appeared
+        try:
+            no_thanks = label_driver.find_elements(By.XPATH,
+                "//button[contains(text(),'No thanks')] | //button[contains(text(),'No Thanks')]")
+            for btn in no_thanks:
+                if btn.is_displayed():
+                    btn.click()
+                    log.info('Dismissed "Save address?" popup')
+                    time.sleep(1)
+                    break
+        except:
+            pass
 
         # Click "Get Rates" to save as draft
         time.sleep(1)
@@ -295,6 +308,19 @@ def create_label_draft(ship_to, package):
             get_rates_btn.click()
             log.info('Clicked Get Rates — label saved as draft')
             time.sleep(3)
+
+            # Dismiss "Save address?" popup if it appears after Get Rates
+            try:
+                no_thanks = label_driver.find_elements(By.XPATH,
+                    "//button[contains(text(),'No thanks')] | //button[contains(text(),'No Thanks')]")
+                for btn in no_thanks:
+                    if btn.is_displayed():
+                        btn.click()
+                        log.info('Dismissed "Save address?" popup after Get Rates')
+                        time.sleep(1)
+                        break
+            except:
+                pass
         except Exception as btn_err:
             log.warning(f'Could not click Get Rates: {btn_err}')
 
@@ -332,6 +358,271 @@ def create_label_draft(ship_to, package):
 
         return {'success': False, 'error': 'Chrome could not start. Check bot log for details.'}
     # NOTE: Don't quit label_driver — leave Chrome open so user can review/finalize
+
+
+def create_return_label_draft(ship_from, ship_to, package):
+    """
+    Create a RETURN label on PirateShip.
+    ship_from = client's address (where the return ships FROM)
+    ship_to = your return address (where it ships TO — configured in Kassets settings)
+    """
+    log.info(f'Creating RETURN label: from {ship_from.get("name")} to {ship_to.get("name")}')
+
+    try:
+        drv = get_or_create_browser()
+    except Exception as e:
+        log.error(f'Could not open Chrome: {e}')
+        return {'success': False, 'error': 'Chrome failed to open. Restart the bot.'}
+
+    try:
+        # Navigate to the single shipment form
+        drv.get('https://ship.pirateship.com/ship/single')
+        time.sleep(3)
+        log.info(f'Navigated to PirateShip — URL: {drv.current_url}')
+
+        # Check if login is needed
+        try:
+            drv.find_element(By.CSS_SELECTOR, 'input[type="password"]')
+            log.warning('Login page detected — log in manually')
+            return {'success': False, 'error': 'PirateShip needs login. Log in manually.'}
+        except:
+            pass
+
+        # Dismiss cookie consent banner
+        try:
+            cookie_btns = drv.find_elements(By.XPATH,
+                "//button[contains(text(),'Reject')] | //button[contains(text(),'Close Cookie')] | //button[contains(text(),'Accept')]")
+            for btn in cookie_btns:
+                if btn.is_displayed():
+                    btn.click()
+                    time.sleep(1)
+                    break
+        except:
+            pass
+
+        # Wait for the form to load
+        WebDriverWait(drv, 15).until(
+            EC.presence_of_element_located((By.CSS_SELECTOR, 'input[type="text"], input[type="tel"], button[type="submit"]'))
+        )
+        log.info('Form loaded')
+
+        import random
+        def fill_by_name(name_attr, value):
+            if not value: return
+            try:
+                field = drv.find_element(By.CSS_SELECTOR, f'input[name="{name_attr}"]')
+                if field.is_displayed():
+                    safe_clear_and_type(field, str(value))
+                    time.sleep(random.uniform(0.2, 0.5))
+                    field.send_keys(Keys.ESCAPE)
+                    time.sleep(random.uniform(0.5, 1.2))
+                    log.info(f'Filled {name_attr} = {value}')
+                else:
+                    log.warning(f'{name_attr} not visible')
+            except Exception as e:
+                try:
+                    short = name_attr.split('.')[-1]
+                    fields = drv.find_elements(By.CSS_SELECTOR, 'input')
+                    for f in fields:
+                        n = f.get_attribute('name') or ''
+                        if short.lower() in n.lower() and f.is_displayed():
+                            safe_clear_and_type(f, str(value))
+                            f.send_keys(Keys.ESCAPE)
+                            time.sleep(0.5)
+                            log.info(f'Filled {n} = {value} (fuzzy match for {name_attr})')
+                            return
+                except:
+                    pass
+                log.warning(f'Could not fill {name_attr}')
+
+        # === STEP 1: Fill Ship To with the RETURN address ===
+        fill_by_name('shipToAddress.fullName', ship_to.get('name', ''))
+        fill_by_name('shipToAddress.company', ship_to.get('company', ''))
+        fill_by_name('shipToAddress.address1', ship_to.get('address', ''))
+        fill_by_name('shipToAddress.address2', ship_to.get('address2', ''))
+        fill_by_name('shipToAddress.city', ship_to.get('city', ''))
+        fill_by_name('shipToAddress.regionCode', ship_to.get('state', ''))
+        fill_by_name('shipToAddress.postcode', ship_to.get('zipcode', ''))
+        fill_by_name('shipToAddress.phone', ship_to.get('phone', ''))
+        fill_by_name('shipToAddress.email', ship_to.get('email', ''))
+        log.info('Ship To (return address) filled')
+        time.sleep(1)
+
+        # Dismiss "Save address?" popup if it appears
+        try:
+            no_thanks = drv.find_elements(By.XPATH,
+                "//button[contains(text(),'No thanks')] | //button[contains(text(),'No Thanks')]")
+            for btn in no_thanks:
+                if btn.is_displayed():
+                    btn.click()
+                    log.info('Dismissed "Save address?" popup')
+                    time.sleep(1)
+                    break
+        except:
+            pass
+
+        # === STEP 2: Click "Ship From" to change it to the client's address ===
+        # Look for "Ship From" link/button to change the sender
+        ship_from_clicked = False
+        try:
+            # Try clicking "Ship From" or "Change" or the edit link near the from address
+            from_links = drv.find_elements(By.XPATH,
+                "//a[contains(text(),'Ship From')] | //button[contains(text(),'Ship From')] | "
+                "//a[contains(text(),'Change')] | //span[contains(text(),'Ship From')]/..")
+            for link in from_links:
+                if link.is_displayed():
+                    link.click()
+                    ship_from_clicked = True
+                    log.info('Clicked Ship From link')
+                    time.sleep(2)
+                    break
+        except:
+            pass
+
+        if not ship_from_clicked:
+            # Try clicking the edit/pencil icon near "Shipping From" section
+            try:
+                from_section = drv.find_elements(By.XPATH,
+                    "//*[contains(text(),'Shipping From') or contains(text(),'Ship from')]")
+                for el in from_section:
+                    if el.is_displayed():
+                        # Click the element or a nearby edit button
+                        el.click()
+                        ship_from_clicked = True
+                        log.info('Clicked Shipping From section')
+                        time.sleep(2)
+                        break
+            except:
+                pass
+
+        if ship_from_clicked:
+            # Look for "New Address" or "Add Address" button in the Ship From modal/dropdown
+            try:
+                new_addr_btns = drv.find_elements(By.XPATH,
+                    "//button[contains(text(),'New Address')] | //button[contains(text(),'Add Address')] | "
+                    "//a[contains(text(),'New Address')] | //a[contains(text(),'Add Address')] | "
+                    "//button[contains(text(),'new address')] | //a[contains(text(),'new address')]")
+                for btn in new_addr_btns:
+                    if btn.is_displayed():
+                        btn.click()
+                        log.info('Clicked New Address for Ship From')
+                        time.sleep(2)
+                        break
+            except:
+                pass
+
+            # Now fill in the Ship From fields — these are likely in a modal/form
+            # PirateShip Ship From fields may use different name attributes
+            # Log all visible inputs to find the right ones
+            try:
+                inputs = drv.find_elements(By.CSS_SELECTOR, 'input[type="text"], input[type="tel"], input[type="email"]')
+                for inp in inputs:
+                    nm = inp.get_attribute('name') or ''
+                    if nm and inp.is_displayed():
+                        log.info(f'  Ship From Input: name="{nm}"')
+            except:
+                pass
+
+            # Try to fill Ship From fields (name pattern may vary)
+            # Common patterns: shipFromAddress.*, fromAddress.*, or just name/address etc.
+            from_prefixes = ['shipFromAddress.', 'fromAddress.', 'senderAddress.', '']
+            from_filled = False
+            for prefix in from_prefixes:
+                try:
+                    test_field = drv.find_element(By.CSS_SELECTOR, f'input[name="{prefix}fullName"], input[name="{prefix}name"]')
+                    if test_field.is_displayed():
+                        safe_clear_and_type(test_field, str(ship_from.get('name', '')))
+                        time.sleep(0.5)
+                        from_filled = True
+                        log.info(f'Found Ship From fields with prefix: "{prefix}"')
+                        # Fill the rest
+                        fill_by_name(f'{prefix}company', ship_from.get('company', ''))
+                        fill_by_name(f'{prefix}address1', ship_from.get('address', ''))
+                        fill_by_name(f'{prefix}address2', ship_from.get('address2', ''))
+                        fill_by_name(f'{prefix}city', ship_from.get('city', ''))
+                        fill_by_name(f'{prefix}regionCode', ship_from.get('state', ''))
+                        fill_by_name(f'{prefix}postcode', ship_from.get('zipcode', ''))
+                        fill_by_name(f'{prefix}phone', ship_from.get('phone', ''))
+                        fill_by_name(f'{prefix}email', ship_from.get('email', ''))
+                        break
+                except:
+                    continue
+
+            if not from_filled:
+                log.warning('Could not find Ship From input fields — check bot log for available inputs')
+
+            # Save the new Ship From address if there's a save button
+            try:
+                save_btns = drv.find_elements(By.XPATH,
+                    "//button[contains(text(),'Save')] | //button[contains(text(),'Use This Address')] | "
+                    "//button[contains(text(),'Add')] | //button[contains(text(),'Confirm')]")
+                for btn in save_btns:
+                    if btn.is_displayed():
+                        btn.click()
+                        log.info('Saved Ship From address')
+                        time.sleep(2)
+                        break
+            except:
+                pass
+        else:
+            log.warning('Could not find Ship From section — return label will use default Ship From')
+
+        # === STEP 3: Fill package dimensions ===
+        if package:
+            try:
+                drv.execute_script("window.scrollBy(0, 400)")
+                time.sleep(0.5)
+            except:
+                pass
+            fill_by_name('packagePreset.packageDetails.package.dimensionX', package.get('length', ''))
+            fill_by_name('packagePreset.packageDetails.package.dimensionY', package.get('width', ''))
+            fill_by_name('packagePreset.packageDetails.package.dimensionZ', package.get('height', ''))
+            fill_by_name('packagePreset.packageDetails.package.weightPounds', package.get('weight_lbs', ''))
+            fill_by_name('packagePreset.packageDetails.package.weightOunces', package.get('weight_oz', ''))
+            log.info(f'Filled package dimensions: {package}')
+
+        # Dismiss any popup
+        try:
+            no_thanks = drv.find_elements(By.XPATH,
+                "//button[contains(text(),'No thanks')] | //button[contains(text(),'No Thanks')]")
+            for btn in no_thanks:
+                if btn.is_displayed():
+                    btn.click()
+                    time.sleep(1)
+                    break
+        except:
+            pass
+
+        # === STEP 4: Click Get Rates ===
+        time.sleep(1)
+        try:
+            get_rates_btn = drv.find_element(By.CSS_SELECTOR, 'button[type="submit"]')
+            drv.execute_script("arguments[0].scrollIntoView(true);", get_rates_btn)
+            time.sleep(0.5)
+            get_rates_btn.click()
+            log.info('Clicked Get Rates — return label saved as draft')
+            time.sleep(3)
+
+            # Dismiss popup after
+            try:
+                no_thanks = drv.find_elements(By.XPATH,
+                    "//button[contains(text(),'No thanks')] | //button[contains(text(),'No Thanks')]")
+                for btn in no_thanks:
+                    if btn.is_displayed():
+                        btn.click()
+                        time.sleep(1)
+                        break
+            except:
+                pass
+        except Exception as btn_err:
+            log.warning(f'Could not click Get Rates: {btn_err}')
+
+        log.info('Return label draft created on PirateShip')
+        return {'success': True, 'message': 'Return label draft created! Open PirateShip to review and finalize.'}
+
+    except Exception as e:
+        log.error(f'Return label error: {e}')
+        return {'success': False, 'error': f'Return label failed: {str(e)}'}
 
 
 def fill_field_by_label(drv, label_text, value):
@@ -482,10 +773,14 @@ def start_heartbeat():
                             # Check for pending job from server
                             if resp_data.get('job'):
                                 job = resp_data['job']
-                                log.info(f'Received label job {job["id"]} from server')
+                                job_type = job.get('type', 'label')
+                                log.info(f'Received {job_type} job {job["id"]} from server')
                                 # Process the job in a separate thread
                                 def process_job(j):
-                                    result = create_label_draft(j['ship_to'], j.get('package', {}))
+                                    if j.get('type') == 'return':
+                                        result = create_return_label_draft(j['ship_from'], j['ship_to'], j.get('package', {}))
+                                    else:
+                                        result = create_label_draft(j['ship_to'], j.get('package', {}))
                                     start_heartbeat._job_result = {
                                         'id': j['id'],
                                         'success': result.get('success', False),

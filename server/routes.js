@@ -487,7 +487,9 @@ module.exports = (db) => {
     const job = botJobs[matchedCompanyId];
     if (job && job.status === 'pending') {
       job.status = 'processing';
-      return res.json({ ok: true, job: { id: job.id, ship_to: job.ship_to, package: job.package } });
+      const jobData = { id: job.id, ship_to: job.ship_to, package: job.package };
+      if (job.type === 'return') { jobData.type = 'return'; jobData.ship_from = job.ship_from; }
+      return res.json({ ok: true, job: jobData });
     }
 
     // Bot reporting a job result
@@ -514,6 +516,31 @@ module.exports = (db) => {
     botJobs[companyId] = {
       id: jobId,
       ship_to: req.body.ship_to,
+      package: req.body.package,
+      status: 'pending',
+      created: Date.now()
+    };
+    res.json({ queued: true, jobId });
+  });
+
+  // Create a RETURN label (ship FROM client, TO return address)
+  router.post('/bot/create-return-label', auth, canEdit, (req, res) => {
+    const companyId = getCompanyId(req);
+    if (!companyId) return res.status(400).json({ error: 'Company context required' });
+    const hb = botHeartbeats[companyId];
+    if (!hb || Date.now() - hb.lastSeen > 60000) {
+      return res.status(503).json({ error: 'Bot is offline. Start the bot and try again.' });
+    }
+    const settings = db.getSettings(companyId);
+    if (!settings.return_address) {
+      return res.status(400).json({ error: 'Return address not configured. Set it in Settings → PirateShip Bot.' });
+    }
+    const jobId = 'job_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
+    botJobs[companyId] = {
+      id: jobId,
+      type: 'return',
+      ship_to: settings.return_address,  // Ship TO = your return address
+      ship_from: req.body.ship_from,     // Ship FROM = client's address
       package: req.body.package,
       status: 'pending',
       created: Date.now()
@@ -568,6 +595,7 @@ module.exports = (db) => {
       if (req.body.defaultShippingLocationId !== undefined) updates.default_shipping_location_id = req.body.defaultShippingLocationId ? parseInt(req.body.defaultShippingLocationId) : null;
       if (req.body.botUrl !== undefined) updates.bot_url = req.body.botUrl || null;
       if (req.body.botSecret !== undefined) updates.bot_secret = req.body.botSecret || null;
+      if (req.body.returnAddress !== undefined) updates.return_address = req.body.returnAddress || null;
       db.updateSettings(companyId, updates);
       res.json({ message: 'Saved' });
     } catch (e) {
