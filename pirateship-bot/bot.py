@@ -55,124 +55,7 @@ logging.basicConfig(
 log = logging.getLogger('pirateship-bot')
 
 # ========== SELENIUM BROWSER ==========
-driver = None
-driver_lock = threading.Lock()
-
-def init_browser():
-    """Initialize Chrome with a persistent profile so PirateShip stays logged in."""
-    global driver
-    profile_dir = os.path.abspath(config.get('chrome_profile_dir', './chrome-profile'))
-    os.makedirs(profile_dir, exist_ok=True)
-
-    options = Options()
-    options.add_argument(f'--user-data-dir={profile_dir}')
-    options.add_argument('--no-first-run')
-    options.add_argument('--no-default-browser-check')
-    options.add_argument('--no-sandbox')
-    options.add_argument('--disable-dev-shm-usage')
-    options.add_argument('--disable-gpu')
-    options.add_argument('--disable-extensions')
-    options.add_argument('--disable-blink-features=AutomationControlled')
-    options.add_experimental_option('excludeSwitches', ['enable-automation'])
-    options.add_experimental_option('useAutomationExtension', False)
-
-    if config.get('headless'):
-        options.add_argument('--headless=new')
-
-    # Kill any leftover chromedriver/chrome processes from previous bot runs
-    try:
-        import subprocess as _sp
-        _sp.run(['taskkill', '/f', '/im', 'chromedriver.exe'], capture_output=True)
-        time.sleep(1)
-    except:
-        pass
-
-    # Try up to 3 times — Chrome often fails first attempt due to locked profile
-    last_err = None
-    for browser_attempt in range(3):
-        try:
-            service = Service(ChromeDriverManager().install())
-            driver = webdriver.Chrome(service=service, options=options)
-            driver.set_window_size(1400, 900)
-            log.info('Chrome browser initialized')
-            last_err = None
-            break
-        except Exception as e:
-            last_err = e
-            log.warning(f'Chrome start attempt {browser_attempt + 1} failed: {str(e).split(chr(10))[0]}')
-            # Clean up before retry
-            try:
-                _sp.run(['taskkill', '/f', '/im', 'chromedriver.exe'], capture_output=True)
-            except:
-                pass
-            time.sleep(2)
-
-    if last_err:
-        log.error(f'Failed to init browser after 3 attempts: {str(last_err).split(chr(10))[0]}')
-        return False
-
-    # Navigate to PirateShip
-    try:
-        driver.get('https://ship.pirateship.com/ship')
-        log.info('Navigated to PirateShip — checking login...')
-        time.sleep(3)
-
-        # Auto-login if credentials are saved
-        fresh_config = load_config()
-        ps_email = fresh_config.get('pirateship_email', '')
-        ps_pass = fresh_config.get('pirateship_password', '')
-
-        needs_login = False
-        try:
-            driver.find_element(By.CSS_SELECTOR, 'input[type="password"]')
-            needs_login = True
-            log.info('Password field found - login page detected')
-        except:
-            pass
-
-        if needs_login and ps_email and ps_pass:
-            log.info(f'Auto-logging in with email: {ps_email}')
-            try:
-                email_field = WebDriverWait(driver, 5).until(
-                    EC.presence_of_element_located((By.CSS_SELECTOR, 'input[type="email"]'))
-                )
-                safe_clear_and_type(email_field, ps_email)
-                time.sleep(0.5)
-                pass_field = driver.find_element(By.CSS_SELECTOR, 'input[type="password"]')
-                safe_clear_and_type(pass_field, ps_pass)
-                time.sleep(0.5)
-                try:
-                    checkbox = driver.find_element(By.CSS_SELECTOR, 'input[type="checkbox"]')
-                    if not checkbox.is_selected():
-                        checkbox.click()
-                except:
-                    pass
-                time.sleep(0.3)
-                submit_btn = driver.find_element(By.CSS_SELECTOR, 'button[type="submit"]')
-                submit_btn.click()
-                time.sleep(5)
-                try:
-                    driver.find_element(By.CSS_SELECTOR, 'input[type="password"]')
-                    log.warning('Still on login page - check your email/password in Settings')
-                except:
-                    log.info('Login successful!')
-            except Exception as le:
-                log.warning(f'Auto-login failed - log in manually: {le}')
-        elif needs_login:
-            log.info('Login page detected but no credentials saved')
-        else:
-            log.info('Already logged into PirateShip')
-    except Exception as e:
-        log.warning(f'Navigation/login error: {e}')
-
-    return True
-
-
-def wait_and_find(by, value, timeout=10):
-    """Wait for element and return it."""
-    return WebDriverWait(driver, timeout).until(
-        EC.presence_of_element_located((by, value))
-    )
+# No persistent browser — Chrome opens fresh for each label request
 
 
 def safe_clear_and_type(element, text):
@@ -193,14 +76,21 @@ def create_label_draft(ship_to, package):
         ship_to: dict with name, company, address, address2, city, state, zipcode, country, phone, email
         package: dict with length, width, height, weight_lbs, weight_oz
     """
-    # Use a FRESH Chrome instance for each label — no stale session issues
+    # Use a FRESH Chrome with a TEMP profile — avoids all profile lock issues
+    import tempfile
     log.info(f'Creating label draft for: {ship_to.get("name")} in {ship_to.get("city")}, {ship_to.get("state")}')
 
-    profile_dir = os.path.abspath(config.get('chrome_profile_dir', './chrome-profile'))
-    os.makedirs(profile_dir, exist_ok=True)
+    # Kill any stale chromedriver AND bot-spawned chrome before opening fresh
+    try:
+        import subprocess as _sp
+        _sp.run(['taskkill', '/f', '/im', 'chromedriver.exe'], capture_output=True)
+        time.sleep(0.5)
+    except:
+        pass
 
+    temp_profile = tempfile.mkdtemp(prefix='kassets_chrome_')
     options = Options()
-    options.add_argument(f'--user-data-dir={profile_dir}')
+    options.add_argument(f'--user-data-dir={temp_profile}')
     options.add_argument('--no-first-run')
     options.add_argument('--no-default-browser-check')
     options.add_argument('--no-sandbox')
@@ -211,54 +101,49 @@ def create_label_draft(ship_to, package):
     options.add_experimental_option('excludeSwitches', ['enable-automation'])
     options.add_experimental_option('useAutomationExtension', False)
 
-    # Kill any stale chromedriver before opening fresh
-    try:
-        import subprocess as _sp
-        _sp.run(['taskkill', '/f', '/im', 'chromedriver.exe'], capture_output=True)
-        time.sleep(1)
-    except:
-        pass
-
     label_driver = None
     try:
         service = Service(ChromeDriverManager().install())
         label_driver = webdriver.Chrome(service=service, options=options)
         label_driver.set_window_size(1400, 900)
-        log.info('Fresh Chrome opened for label creation')
+        log.info('Fresh Chrome opened with temp profile')
 
-        # Navigate directly to single-label form
+        # Navigate to PirateShip — temp profile means login is always needed
+        fresh_cfg = load_config()
+        ps_email = fresh_cfg.get('pirateship_email', '')
+        ps_pass = fresh_cfg.get('pirateship_password', '')
+        if not ps_email or not ps_pass:
+            label_driver.quit()
+            return {'success': False, 'error': 'Set PirateShip email and password in bot Settings first.'}
+
         label_driver.get('https://ship.pirateship.com/ship/single')
         time.sleep(3)
-        log.info('Navigated to single label form')
+        log.info('Navigated to PirateShip')
 
-        # Check if we landed on login page
+        # Auto-login
         try:
-            label_driver.find_element(By.CSS_SELECTOR, 'input[type="password"]')
-            fresh_cfg = load_config()
-            ps_email = fresh_cfg.get('pirateship_email', '')
-            ps_pass = fresh_cfg.get('pirateship_password', '')
-            if ps_email and ps_pass:
-                log.info('Login required — auto-logging in...')
-                email_field = WebDriverWait(label_driver, 5).until(
-                    EC.presence_of_element_located((By.CSS_SELECTOR, 'input[type="email"]'))
-                )
-                safe_clear_and_type(email_field, ps_email)
-                time.sleep(0.3)
-                pass_field = label_driver.find_element(By.CSS_SELECTOR, 'input[type="password"]')
-                safe_clear_and_type(pass_field, ps_pass)
-                time.sleep(0.3)
-                try:
-                    cb = label_driver.find_element(By.CSS_SELECTOR, 'input[type="checkbox"]')
-                    if not cb.is_selected(): cb.click()
-                except: pass
-                label_driver.find_element(By.CSS_SELECTOR, 'button[type="submit"]').click()
-                time.sleep(5)
-                label_driver.get('https://ship.pirateship.com/ship/single')
-                time.sleep(3)
-            else:
-                return {'success': False, 'error': 'PirateShip login required. Set email/password in bot Settings.'}
+            password_field = WebDriverWait(label_driver, 5).until(
+                EC.presence_of_element_located((By.CSS_SELECTOR, 'input[type="password"]'))
+            )
+            log.info('Login page detected — auto-logging in...')
+            email_field = label_driver.find_element(By.CSS_SELECTOR, 'input[type="email"]')
+            safe_clear_and_type(email_field, ps_email)
+            time.sleep(0.3)
+            safe_clear_and_type(password_field, ps_pass)
+            time.sleep(0.3)
+            try:
+                cb = label_driver.find_element(By.CSS_SELECTOR, 'input[type="checkbox"]')
+                if not cb.is_selected(): cb.click()
+            except: pass
+            label_driver.find_element(By.CSS_SELECTOR, 'button[type="submit"]').click()
+            log.info('Login submitted — waiting for redirect...')
+            time.sleep(5)
+            # Navigate to the label form after login
+            label_driver.get('https://ship.pirateship.com/ship/single')
+            time.sleep(3)
         except:
-            pass  # No login needed — already logged in via cookies
+            log.info('No login page — may already be authenticated')
+            pass
 
         # Wait for the form to load
         WebDriverWait(label_driver, 10).until(
@@ -416,16 +301,11 @@ def api_create_label():
 
 @app.route('/status', methods=['GET'])
 def status():
-    """Check if the browser is on PirateShip and logged in."""
-    try:
-        current_url = driver.current_url if driver else 'No browser'
-        return jsonify({
-            'status': 'connected',
-            'current_url': current_url,
-            'logged_in': 'pirateship.com' in (current_url or '')
-        })
-    except:
-        return jsonify({'status': 'disconnected'}), 500
+    """Bot status — always ready since Chrome is opened per request."""
+    return jsonify({
+        'status': 'ready',
+        'version': BOT_VERSION
+    })
 
 
 # ========== HEARTBEAT ==========
