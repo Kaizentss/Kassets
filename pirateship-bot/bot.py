@@ -179,48 +179,40 @@ def create_label_draft(ship_to, package):
         except:
             pass
 
-        # Fill address fields
-        fill_field_by_label(label_driver, 'Name', ship_to.get('name', ''))
-        time.sleep(0.3)
-        try: label_driver.find_element(By.XPATH, "//label[text()='Name']/following-sibling::input").send_keys(Keys.ESCAPE)
-        except: pass
-        time.sleep(0.3)
+        # Fill address fields using exact name attributes from PirateShip DOM
+        def fill_by_name(name_attr, value):
+            if not value: return
+            try:
+                field = label_driver.find_element(By.CSS_SELECTOR, f'input[name="{name_attr}"]')
+                if field.is_displayed():
+                    safe_clear_and_type(field, str(value))
+                    field.send_keys(Keys.ESCAPE)  # Dismiss autocomplete
+                    time.sleep(0.2)
+                    log.info(f'Filled {name_attr} = {value}')
+                else:
+                    log.warning(f'{name_attr} not visible')
+            except Exception as e:
+                log.warning(f'Could not fill {name_attr}: {e}')
 
-        fill_field_by_label(label_driver, 'Company (optional)', ship_to.get('company', ''))
-        time.sleep(0.2)
-
-        fill_field_by_label(label_driver, 'Address', ship_to.get('address', ''))
-        time.sleep(0.3)
-        try: label_driver.find_element(By.XPATH, "//label[text()='Address']/following-sibling::input").send_keys(Keys.ESCAPE)
-        except: pass
-        time.sleep(0.3)
-
-        fill_field_by_label(label_driver, 'Apt / Unit / Suite / etc. (optional)', ship_to.get('address2', ''))
-        fill_field_by_label(label_driver, 'City', ship_to.get('city', ''))
-        fill_field_by_label(label_driver, 'State', ship_to.get('state', ''))
-        fill_field_by_label(label_driver, 'Zipcode', ship_to.get('zipcode', ''))
+        fill_by_name('shipToAddress.fullName', ship_to.get('name', ''))
+        fill_by_name('shipToAddress.company', ship_to.get('company', ''))
+        fill_by_name('shipToAddress.address1', ship_to.get('address', ''))
+        fill_by_name('shipToAddress.address2', ship_to.get('address2', ''))
+        fill_by_name('shipToAddress.city', ship_to.get('city', ''))
+        fill_by_name('shipToAddress.regionCode', ship_to.get('state', ''))
+        fill_by_name('shipToAddress.postcode', ship_to.get('zipcode', ''))
         log.info('Address fields filled')
 
-        if ship_to.get('phone'):
-            fill_field_by_label(label_driver, 'Phone (optional)', ship_to['phone'])
-        if ship_to.get('email'):
-            fill_field_by_label(label_driver, 'Email (optional)', ship_to['email'])
-            time.sleep(0.2)
-            try: label_driver.find_element(By.XPATH, "//label[text()='Email (optional)']/following-sibling::input").send_keys(Keys.ESCAPE)
-            except: pass
+        fill_by_name('shipToAddress.phone', ship_to.get('phone', ''))
+        fill_by_name('shipToAddress.email', ship_to.get('email', ''))
 
         if package:
             time.sleep(0.5)
-            if package.get('length'):
-                fill_field_by_label(label_driver, 'Length', str(package['length']))
-            if package.get('width'):
-                fill_field_by_label(label_driver, 'Width', str(package['width']))
-            if package.get('height'):
-                fill_field_by_label(label_driver, 'Height', str(package['height']))
-            if package.get('weight_lbs'):
-                fill_field_by_label(label_driver, 'Pounds', str(package['weight_lbs']))
-            if package.get('weight_oz'):
-                fill_field_by_label(label_driver, 'Ounces', str(package['weight_oz']))
+            fill_by_name('packagePreset.packageDetails.package.dimensionX', package.get('length', ''))
+            fill_by_name('packagePreset.packageDetails.package.dimensionY', package.get('width', ''))
+            fill_by_name('packagePreset.packageDetails.package.dimensionZ', package.get('height', ''))
+            fill_by_name('packagePreset.packageDetails.package.weight.pounds', package.get('weight_lbs', ''))
+            fill_by_name('packagePreset.packageDetails.package.weight.ounces', package.get('weight_oz', ''))
             log.info(f'Filled package dimensions: {package}')
 
         log.info('Label draft created — Chrome left open for review')
