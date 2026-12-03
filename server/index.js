@@ -80,12 +80,12 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
     <p style="margin-bottom:20px;color:#94a3b8;font-size:14px">Please provide your shipping address for: <strong style="color:#e2e8f0">${esc(asset?.name || 'Equipment')}</strong></p>
     <form id="loan-form" onsubmit="submitForm(event)">
       <div class="row">
-        <div class="field"><label>Email (optional)</label><input name="email" type="email" placeholder="email@example.com" /></div>
-        <div class="field"><label>Phone (optional)</label><input name="phone" type="tel" placeholder="(555) 123-4567" /></div>
+        <div class="field"><label>Email *</label><input name="email" type="email" required placeholder="email@example.com" /></div>
+        <div class="field"><label>Phone *</label><input name="phone" type="tel" required placeholder="(555) 123-4567" /></div>
       </div>
       <div class="row">
         <div class="field"><label>Name *</label><input name="name" required placeholder="Full Name" /></div>
-        <div class="field"><label>Company (optional)</label><input name="company" placeholder="Company Name" /></div>
+        <div class="field"><label>Company *</label><input name="company" required placeholder="Company Name" /></div>
       </div>
       <div class="field"><label>Address *</label><input name="address" required placeholder="Street Address" /></div>
       <div class="field"><label>Apt / Unit / Suite (optional)</label><input name="address2" placeholder="Apt, Suite, Unit, etc." /></div>
