@@ -363,10 +363,16 @@ def create_label_draft(ship_to, package):
 def create_return_label_draft(ship_from, ship_to, package):
     """
     Create a RETURN label on PirateShip.
-    ship_from = client's address (where the return ships FROM)
-    ship_to = your return address (where it ships TO — configured in Kassets settings)
+    ship_from = client's info (used to match Ship From dropdown by company/name)
+    ship_to = your return address (typed into Ship To fields)
+
+    PirateShip's Ship From is a <select> dropdown of saved warehouse addresses
+    (name="shipFromAddress.warehouseId"). The bot matches the client's company
+    or name against the dropdown options and selects the best match.
     """
-    log.info(f'Creating RETURN label: from {ship_from.get("name")} to {ship_to.get("name")}')
+    client_name = ship_from.get('name', '')
+    client_company = ship_from.get('company', '')
+    log.info(f'Creating RETURN label: Ship From="{client_company or client_name}" → Ship To="{ship_to.get("name", "")}"')
 
     try:
         drv = get_or_create_browser()
@@ -435,7 +441,69 @@ def create_return_label_draft(ship_from, ship_to, package):
                     pass
                 log.warning(f'Could not fill {name_attr}')
 
-        # === STEP 1: Fill Ship To with the RETURN address ===
+        # === STEP 1: Change Ship From dropdown to match the client ===
+        from_matched = False
+        try:
+            from selenium.webdriver.support.ui import Select
+            select_el = drv.find_element(By.CSS_SELECTOR, 'select[name="shipFromAddress.warehouseId"]')
+            select = Select(select_el)
+            # Log all options for debugging
+            options = [(opt.text.strip(), opt.get_attribute('value')) for opt in select.options]
+            log.info(f'Ship From dropdown has {len(options)} options:')
+            for text, val in options:
+                log.info(f'  → "{text}" (id={val})')
+
+            # Try to match by company name first, then by client name
+            search_terms = []
+            if client_company:
+                search_terms.append(client_company.lower())
+            if client_name:
+                search_terms.append(client_name.lower())
+                # Also try last name
+                parts = client_name.strip().split()
+                if len(parts) > 1:
+                    search_terms.append(parts[-1].lower())
+
+            best_match = None
+            best_score = 0
+            for opt_text, opt_val in options:
+                opt_lower = opt_text.lower()
+                for term in search_terms:
+                    # Exact match
+                    if term == opt_lower:
+                        best_match = opt_val
+                        best_score = 100
+                        break
+                    # Contains match
+                    if term in opt_lower or opt_lower in term:
+                        score = len(term) / max(len(opt_lower), 1) * 50
+                        if score > best_score:
+                            best_match = opt_val
+                            best_score = score
+                    # Word overlap
+                    term_words = set(term.split())
+                    opt_words = set(opt_lower.split())
+                    overlap = term_words & opt_words
+                    if overlap:
+                        score = len(overlap) / max(len(term_words), len(opt_words)) * 40
+                        if score > best_score:
+                            best_match = opt_val
+                            best_score = score
+                if best_score >= 100:
+                    break
+
+            if best_match:
+                select.select_by_value(best_match)
+                matched_text = [t for t, v in options if v == best_match][0]
+                log.info(f'Selected Ship From: "{matched_text}" (score={best_score:.0f})')
+                from_matched = True
+                time.sleep(1)
+            else:
+                log.warning(f'No Ship From match for "{client_company or client_name}" — using default')
+        except Exception as e:
+            log.warning(f'Could not set Ship From dropdown: {e}')
+
+        # === STEP 2: Fill Ship To with the RETURN address ===
         fill_by_name('shipToAddress.fullName', ship_to.get('name', ''))
         fill_by_name('shipToAddress.company', ship_to.get('company', ''))
         fill_by_name('shipToAddress.address1', ship_to.get('address', ''))
@@ -460,112 +528,6 @@ def create_return_label_draft(ship_from, ship_to, package):
                     break
         except:
             pass
-
-        # === STEP 2: Click "Ship From" to change it to the client's address ===
-        # Look for "Ship From" link/button to change the sender
-        ship_from_clicked = False
-        try:
-            # Try clicking "Ship From" or "Change" or the edit link near the from address
-            from_links = drv.find_elements(By.XPATH,
-                "//a[contains(text(),'Ship From')] | //button[contains(text(),'Ship From')] | "
-                "//a[contains(text(),'Change')] | //span[contains(text(),'Ship From')]/..")
-            for link in from_links:
-                if link.is_displayed():
-                    link.click()
-                    ship_from_clicked = True
-                    log.info('Clicked Ship From link')
-                    time.sleep(2)
-                    break
-        except:
-            pass
-
-        if not ship_from_clicked:
-            # Try clicking the edit/pencil icon near "Shipping From" section
-            try:
-                from_section = drv.find_elements(By.XPATH,
-                    "//*[contains(text(),'Shipping From') or contains(text(),'Ship from')]")
-                for el in from_section:
-                    if el.is_displayed():
-                        # Click the element or a nearby edit button
-                        el.click()
-                        ship_from_clicked = True
-                        log.info('Clicked Shipping From section')
-                        time.sleep(2)
-                        break
-            except:
-                pass
-
-        if ship_from_clicked:
-            # Look for "New Address" or "Add Address" button in the Ship From modal/dropdown
-            try:
-                new_addr_btns = drv.find_elements(By.XPATH,
-                    "//button[contains(text(),'New Address')] | //button[contains(text(),'Add Address')] | "
-                    "//a[contains(text(),'New Address')] | //a[contains(text(),'Add Address')] | "
-                    "//button[contains(text(),'new address')] | //a[contains(text(),'new address')]")
-                for btn in new_addr_btns:
-                    if btn.is_displayed():
-                        btn.click()
-                        log.info('Clicked New Address for Ship From')
-                        time.sleep(2)
-                        break
-            except:
-                pass
-
-            # Now fill in the Ship From fields — these are likely in a modal/form
-            # PirateShip Ship From fields may use different name attributes
-            # Log all visible inputs to find the right ones
-            try:
-                inputs = drv.find_elements(By.CSS_SELECTOR, 'input[type="text"], input[type="tel"], input[type="email"]')
-                for inp in inputs:
-                    nm = inp.get_attribute('name') or ''
-                    if nm and inp.is_displayed():
-                        log.info(f'  Ship From Input: name="{nm}"')
-            except:
-                pass
-
-            # Try to fill Ship From fields (name pattern may vary)
-            # Common patterns: shipFromAddress.*, fromAddress.*, or just name/address etc.
-            from_prefixes = ['shipFromAddress.', 'fromAddress.', 'senderAddress.', '']
-            from_filled = False
-            for prefix in from_prefixes:
-                try:
-                    test_field = drv.find_element(By.CSS_SELECTOR, f'input[name="{prefix}fullName"], input[name="{prefix}name"]')
-                    if test_field.is_displayed():
-                        safe_clear_and_type(test_field, str(ship_from.get('name', '')))
-                        time.sleep(0.5)
-                        from_filled = True
-                        log.info(f'Found Ship From fields with prefix: "{prefix}"')
-                        # Fill the rest
-                        fill_by_name(f'{prefix}company', ship_from.get('company', ''))
-                        fill_by_name(f'{prefix}address1', ship_from.get('address', ''))
-                        fill_by_name(f'{prefix}address2', ship_from.get('address2', ''))
-                        fill_by_name(f'{prefix}city', ship_from.get('city', ''))
-                        fill_by_name(f'{prefix}regionCode', ship_from.get('state', ''))
-                        fill_by_name(f'{prefix}postcode', ship_from.get('zipcode', ''))
-                        fill_by_name(f'{prefix}phone', ship_from.get('phone', ''))
-                        fill_by_name(f'{prefix}email', ship_from.get('email', ''))
-                        break
-                except:
-                    continue
-
-            if not from_filled:
-                log.warning('Could not find Ship From input fields — check bot log for available inputs')
-
-            # Save the new Ship From address if there's a save button
-            try:
-                save_btns = drv.find_elements(By.XPATH,
-                    "//button[contains(text(),'Save')] | //button[contains(text(),'Use This Address')] | "
-                    "//button[contains(text(),'Add')] | //button[contains(text(),'Confirm')]")
-                for btn in save_btns:
-                    if btn.is_displayed():
-                        btn.click()
-                        log.info('Saved Ship From address')
-                        time.sleep(2)
-                        break
-            except:
-                pass
-        else:
-            log.warning('Could not find Ship From section — return label will use default Ship From')
 
         # === STEP 3: Fill package dimensions ===
         if package:
@@ -617,8 +579,11 @@ def create_return_label_draft(ship_from, ship_to, package):
         except Exception as btn_err:
             log.warning(f'Could not click Get Rates: {btn_err}')
 
-        log.info('Return label draft created on PirateShip')
-        return {'success': True, 'message': 'Return label draft created! Open PirateShip to review and finalize.'}
+        msg = 'Return label draft created!'
+        if not from_matched:
+            msg += ' WARNING: Could not match client in Ship From dropdown — uses default.'
+        log.info(msg)
+        return {'success': True, 'message': msg}
 
     except Exception as e:
         log.error(f'Return label error: {e}')

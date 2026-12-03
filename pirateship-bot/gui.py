@@ -51,6 +51,10 @@ class BotGUI:
         self.build_ui()
         self.refresh_log()
 
+        # Auto-start bot if launched with --autostart flag
+        if '--autostart' in sys.argv:
+            self.root.after(1000, self.start_bot)
+
     def load_config(self):
         try:
             with open(CONFIG_FILE, 'r') as f:
