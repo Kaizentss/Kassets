@@ -347,15 +347,13 @@ def status():
 # ========== MAIN ==========
 if __name__ == '__main__':
     print("""
-╔═══════════════════════════════════════════════════════════╗
-║                                                           ║
-║   🏴‍☠️  Kassets PirateShip Label Bot v1.0                   ║
-║                                                           ║
-║   1. Chrome will open — log into PirateShip if needed     ║
-║   2. Keep this running — Kassets sends labels here        ║
-║   3. Labels are saved as DRAFTS for you to review         ║
-║                                                           ║
-╚═══════════════════════════════════════════════════════════╝
+ =============================================
+   Kassets PirateShip Label Bot v1.0
+ =============================================
+   1. Chrome will open - log into PirateShip
+   2. Keep this running - Kassets sends labels
+   3. Labels are saved as DRAFTS for review
+ =============================================
     """)
 
     if not init_browser():
@@ -363,8 +361,8 @@ if __name__ == '__main__':
         sys.exit(1)
 
     port = config.get('bot_port', 5555)
-    print(f'\n🌐 Bot API running on http://localhost:{port}')
-    print(f'🔑 Secret: {config.get("bot_secret")}')
+    print(f'\n[*] Bot API running on http://localhost:{port}')
+    print(f'[*] Secret: {config.get("bot_secret")}')
     print(f'\nSet this URL and secret in Kassets Settings to connect.\n')
 
     app.run(host='0.0.0.0', port=port, debug=False)

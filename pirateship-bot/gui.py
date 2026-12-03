@@ -27,9 +27,11 @@ class BotGUI:
         self.root.configure(bg='#0f172a')
         self.root.resizable(True, True)
 
-        # Try to set icon
+        # Set Kassets coin icon
         try:
-            self.root.iconbitmap(default='')
+            icon_path = os.path.join(SCRIPT_DIR, 'kassets.ico')
+            if os.path.exists(icon_path):
+                self.root.iconbitmap(icon_path)
         except:
             pass
 
@@ -137,53 +139,88 @@ class BotGUI:
         self.port_var = tk.StringVar(value=str(self.config.get('bot_port', 5555)))
         tk.Entry(settings_inner, textvariable=self.port_var, bg='#0f172a', fg='#e2e8f0',
             font=('Consolas', 11), relief='flat', insertbackground='#ffd700').grid(
-            row=1, column=0, sticky='ew', padx=12, pady=(0, 8))
+            row=1, column=0, sticky='ew', padx=12, pady=(0, 4))
+
+        # Paste URL helper
+        import socket
+        local_ip = "YOUR-IP"
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            s.connect(("8.8.8.8", 80))
+            local_ip = s.getsockname()[0]
+            s.close()
+        except:
+            pass
+        paste_url = "http://{}:{}".format(local_ip, self.config.get('bot_port', 5555))
+        url_frame = tk.Frame(settings_inner, bg='#0f172a', highlightbackground='#ffd700', highlightthickness=1)
+        url_frame.grid(row=2, column=0, sticky='ew', padx=12, pady=(0, 8))
+        tk.Label(url_frame, text="Paste into Kassets Settings > Bot URL:", bg='#0f172a', fg='#64748b',
+            font=('Segoe UI', 9)).pack(anchor='w', padx=8, pady=(6, 0))
+        self.paste_url_var = tk.StringVar(value=paste_url)
+        tk.Entry(url_frame, textvariable=self.paste_url_var, bg='#0f172a', fg='#ffd700',
+            font=('Consolas', 12, 'bold'), relief='flat', readonlybackground='#0f172a', state='readonly').pack(fill='x', padx=8, pady=(2, 4))
+        tk.Button(url_frame, text="Copy URL", command=lambda: (self.root.clipboard_clear(), self.root.clipboard_append(self.paste_url_var.get()), self.log_message("URL copied!")),
+            bg='#3b82f6', fg='white', font=('Segoe UI', 9), relief='flat', padx=10, cursor='hand2').pack(anchor='e', padx=8, pady=(0, 6))
 
         # Secret
         tk.Label(settings_inner, text="Bot Secret", bg='#1e293b', fg='#94a3b8',
-            font=('Segoe UI', 10)).grid(row=2, column=0, sticky='w', padx=12, pady=(4, 2))
+            font=('Segoe UI', 10)).grid(row=3, column=0, sticky='w', padx=12, pady=(4, 2))
+        secret_frame = tk.Frame(settings_inner, bg='#1e293b')
+        secret_frame.grid(row=4, column=0, sticky='ew', padx=12, pady=(0, 4))
         self.secret_var = tk.StringVar(value=self.config.get('bot_secret', ''))
-        tk.Entry(settings_inner, textvariable=self.secret_var, bg='#0f172a', fg='#e2e8f0',
-            font=('Consolas', 11), relief='flat', show='*', insertbackground='#ffd700').grid(
-            row=3, column=0, sticky='ew', padx=12, pady=(0, 8))
+        self.secret_entry = tk.Entry(secret_frame, textvariable=self.secret_var, bg='#0f172a', fg='#e2e8f0',
+            font=('Consolas', 11), relief='flat', show='*', insertbackground='#ffd700')
+        self.secret_entry.pack(side='left', fill='x', expand=True)
+        self.secret_visible = False
+        def toggle_secret():
+            self.secret_visible = not self.secret_visible
+            self.secret_entry.config(show='' if self.secret_visible else '*')
+            show_btn.config(text='Hide' if self.secret_visible else 'Show')
+        show_btn = tk.Button(secret_frame, text="Show", command=toggle_secret,
+            bg='#1e293b', fg='#94a3b8', font=('Segoe UI', 9), relief='flat', padx=8, cursor='hand2')
+        show_btn.pack(side='right', padx=(4, 0))
+        # Copy secret button
+        tk.Button(settings_inner, text="Copy Secret", command=lambda: (self.root.clipboard_clear(), self.root.clipboard_append(self.secret_var.get()), self.log_message("Secret copied!")),
+            bg='#1e293b', fg='#94a3b8', font=('Segoe UI', 9), relief='flat', padx=8, cursor='hand2').grid(
+            row=5, column=0, sticky='w', padx=12, pady=(0, 8))
 
         # Kassets URL
         tk.Label(settings_inner, text="Kassets URL", bg='#1e293b', fg='#94a3b8',
-            font=('Segoe UI', 10)).grid(row=4, column=0, sticky='w', padx=12, pady=(4, 2))
+            font=('Segoe UI', 10)).grid(row=6, column=0, sticky='w', padx=12, pady=(4, 2))
         self.url_var = tk.StringVar(value=self.config.get('kassets_url', 'https://kassets.app'))
         tk.Entry(settings_inner, textvariable=self.url_var, bg='#0f172a', fg='#e2e8f0',
             font=('Consolas', 11), relief='flat', insertbackground='#ffd700').grid(
-            row=5, column=0, sticky='ew', padx=12, pady=(0, 8))
+            row=7, column=0, sticky='ew', padx=12, pady=(0, 8))
 
         # PirateShip Login
         tk.Label(settings_inner, text="PirateShip Email", bg='#1e293b', fg='#94a3b8',
-            font=('Segoe UI', 10)).grid(row=6, column=0, sticky='w', padx=12, pady=(4, 2))
+            font=('Segoe UI', 10)).grid(row=8, column=0, sticky='w', padx=12, pady=(4, 2))
         self.ps_email_var = tk.StringVar(value=self.config.get('pirateship_email', ''))
         tk.Entry(settings_inner, textvariable=self.ps_email_var, bg='#0f172a', fg='#e2e8f0',
             font=('Consolas', 11), relief='flat', insertbackground='#ffd700').grid(
-            row=7, column=0, sticky='ew', padx=12, pady=(0, 8))
+            row=9, column=0, sticky='ew', padx=12, pady=(0, 8))
 
         tk.Label(settings_inner, text="PirateShip Password", bg='#1e293b', fg='#94a3b8',
-            font=('Segoe UI', 10)).grid(row=8, column=0, sticky='w', padx=12, pady=(4, 2))
+            font=('Segoe UI', 10)).grid(row=10, column=0, sticky='w', padx=12, pady=(4, 2))
         self.ps_pass_var = tk.StringVar(value=self.config.get('pirateship_password', ''))
         tk.Entry(settings_inner, textvariable=self.ps_pass_var, bg='#0f172a', fg='#e2e8f0',
             font=('Consolas', 11), relief='flat', show='*', insertbackground='#ffd700').grid(
-            row=9, column=0, sticky='ew', padx=12, pady=(0, 8))
+            row=11, column=0, sticky='ew', padx=12, pady=(0, 8))
 
         # Headless
         self.headless_var = tk.BooleanVar(value=self.config.get('headless', False))
         tk.Checkbutton(settings_inner, text="Run Chrome headless (hidden)", variable=self.headless_var,
             bg='#1e293b', fg='#94a3b8', selectcolor='#0f172a', activebackground='#1e293b',
             activeforeground='#e2e8f0', font=('Segoe UI', 10)).grid(
-            row=10, column=0, sticky='w', padx=12, pady=(4, 8))
+            row=12, column=0, sticky='w', padx=12, pady=(4, 8))
 
         settings_inner.columnconfigure(0, weight=1)
 
         # Save button
-        tk.Button(settings_inner, text="\U0001F4BE  Save Settings", command=self.save_settings,
+        tk.Button(settings_inner, text="Save Settings", command=self.save_settings,
             bg='#3b82f6', fg='white', font=('Segoe UI', 11, 'bold'),
             relief='flat', padx=16, pady=8, cursor='hand2').grid(
-            row=11, column=0, padx=12, pady=(4, 16), sticky='e')
+            row=13, column=0, padx=12, pady=(4, 16), sticky='e')
 
         # === About Tab ===
         about_frame = ttk.Frame(notebook, style='Dark.TFrame')
