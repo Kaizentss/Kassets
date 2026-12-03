@@ -127,7 +127,20 @@ const roleLabels = { super_admin: 'SUPER ADMIN', master_admin: 'MASTER ADMIN', a
 const formatCurrency = (amt) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amt || 0);
 
 // QR Scanner component — uses jsQR library (works on ALL browsers: Safari, Edge, Chrome, Firefox)
-const QrScanner = ({ onScan, onClose }) => {
+const isTrackingNumber = (val) => {
+  if (!val || val.length < 10) return false;
+  const v = val.replace(/\s/g, '');
+  // UPS: 1Z followed by 16 alphanumeric chars (18 total)
+  if (/^1Z[A-Z0-9]{16}$/i.test(v)) return true;
+  // FedEx: 12, 14, 15, or 20-22 digits
+  if (/^\d{12}$/.test(v) || /^\d{14,15}$/.test(v) || /^\d{20,22}$/.test(v)) return true;
+  // USPS: 20-22 digits, often starts with 94/93/92/95
+  if (/^(94|93|92|95)\d{18,20}$/.test(v)) return true;
+  // Generic long alphanumeric (many carriers)
+  if (/^[A-Z0-9]{12,30}$/i.test(v)) return true;
+  return false;
+};
+const QrScanner = ({ onScan, onClose, scanMode }) => {
   const videoRef = React.useRef(null);
   const canvasRef = React.useRef(null);
   const streamRef = React.useRef(null);
@@ -150,8 +163,11 @@ const QrScanner = ({ onScan, onClose }) => {
           try { barcodeDetector = new BarcodeDetector({ formats: ['qr_code','code_128','code_39','ean_13','ean_8','upc_a','upc_e','itf','codabar'] }); } catch(e) {}
         }
         let barcodeDetecting = false;
+        const isTrackingScan = scanMode === 'outbound-tracking' || scanMode === 'return-tracking';
         const handleResult = (val) => {
           if (cancelled) return;
+          // When scanning for tracking numbers, only accept tracking-like values
+          if (isTrackingScan && !isTrackingNumber(val)) return;
           cancelled = true;
           const match = val.match(/\/qr\/([A-Z0-9]+)$/i);
           if (match) val = match[1];
@@ -208,7 +224,7 @@ const QrScanner = ({ onScan, onClose }) => {
     React.createElement('div', { style: { position:'absolute', top:16, right:16, zIndex:2001 } },
       React.createElement('button', { onClick: () => { if(streamRef.current) streamRef.current.getTracks().forEach(t => t.stop()); onClose(); }, style: { background:'rgba(255,255,255,0.2)', border:'none', color:'white', fontSize:24, width:48, height:48, borderRadius:24, cursor:'pointer' } }, '✕')
     ),
-    React.createElement('div', { style: { position:'absolute', top:20, left:16, zIndex:2001, color:'white', fontSize:15, fontWeight:600 } }, '📷 Scan Code'),
+    React.createElement('div', { style: { position:'absolute', top:20, left:16, zIndex:2001, color:'white', fontSize:15, fontWeight:600 } }, scanMode === 'outbound-tracking' ? '📦 Scan Outbound Tracking' : scanMode === 'return-tracking' ? '📦 Scan Return Tracking' : '📷 Scan Code'),
     error ? React.createElement('p', { style: { color:'#f87171', padding:20, textAlign:'center', fontSize:15 } }, error)
     : React.createElement('div', { style: { position:'relative', width:'100%', maxWidth:500 } },
         React.createElement('video', { ref: videoRef, style: { width:'100%' }, playsInline: true, muted: true, autoPlay: true }),
@@ -2395,7 +2411,7 @@ const AssetManager = ({ user, onLogout }) => {
 
       {/* Loading Overlay */}
       {/* QR Scanner Overlay */}
-      {qrScanTarget && <QrScanner onScan={(code) => {
+      {qrScanTarget && <QrScanner scanMode={qrScanTarget} onScan={(code) => {
         if (qrScanTarget === 'add') setNewAsset(prev => ({...prev, qrCode: code}));
         else if (qrScanTarget === 'edit') setEditingAsset(prev => ({...prev, qrCode: code}));
         else if (qrScanTarget === 'outbound-tracking') {
