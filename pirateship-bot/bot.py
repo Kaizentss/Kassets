@@ -193,112 +193,133 @@ def create_label_draft(ship_to, package):
         ship_to: dict with name, company, address, address2, city, state, zipcode, country, phone, email
         package: dict with length, width, height, weight_lbs, weight_oz
     """
-    global driver
+    # Use a FRESH Chrome instance for each label — no stale session issues
+    log.info(f'Creating label draft for: {ship_to.get("name")} in {ship_to.get("city")}, {ship_to.get("state")}')
 
-    with driver_lock:
-        for attempt in range(2):
-            try:
-                if attempt > 0:
-                    log.info(f'Retry attempt {attempt + 1}...')
+    profile_dir = os.path.abspath(config.get('chrome_profile_dir', './chrome-profile'))
+    os.makedirs(profile_dir, exist_ok=True)
 
-                log.info(f'Creating label draft for: {ship_to.get("name")} in {ship_to.get("city")}, {ship_to.get("state")}')
+    options = Options()
+    options.add_argument(f'--user-data-dir={profile_dir}')
+    options.add_argument('--no-first-run')
+    options.add_argument('--no-default-browser-check')
+    options.add_argument('--no-sandbox')
+    options.add_argument('--disable-dev-shm-usage')
+    options.add_argument('--disable-gpu')
+    options.add_argument('--disable-extensions')
+    options.add_argument('--disable-blink-features=AutomationControlled')
+    options.add_experimental_option('excludeSwitches', ['enable-automation'])
+    options.add_experimental_option('useAutomationExtension', False)
 
-                # Check if browser session is still valid, reinit if needed
-                try:
-                    driver.current_url
-                except Exception:
-                    log.warning('Browser session invalid - reinitializing...')
-                    init_browser()
-                    if not driver:
-                        return {'success': False, 'error': 'Could not restart browser. Restart the bot.'}
+    # Kill any stale chromedriver before opening fresh
+    try:
+        import subprocess as _sp
+        _sp.run(['taskkill', '/f', '/im', 'chromedriver.exe'], capture_output=True)
+        time.sleep(1)
+    except:
+        pass
 
-                # Navigate directly to single-label form
-                driver.get('https://ship.pirateship.com/ship/single')
-                time.sleep(3)
-                log.info('Navigated to single label form')
+    label_driver = None
+    try:
+        service = Service(ChromeDriverManager().install())
+        label_driver = webdriver.Chrome(service=service, options=options)
+        label_driver.set_window_size(1400, 900)
+        log.info('Fresh Chrome opened for label creation')
 
-                # Wait for the form to load
-                WebDriverWait(driver, 10).until(
-                    EC.presence_of_element_located((By.XPATH, "//label[text()='Name']/following-sibling::input"))
+        # Navigate directly to single-label form
+        label_driver.get('https://ship.pirateship.com/ship/single')
+        time.sleep(3)
+        log.info('Navigated to single label form')
+
+        # Check if we landed on login page
+        try:
+            label_driver.find_element(By.CSS_SELECTOR, 'input[type="password"]')
+            fresh_cfg = load_config()
+            ps_email = fresh_cfg.get('pirateship_email', '')
+            ps_pass = fresh_cfg.get('pirateship_password', '')
+            if ps_email and ps_pass:
+                log.info('Login required — auto-logging in...')
+                email_field = WebDriverWait(label_driver, 5).until(
+                    EC.presence_of_element_located((By.CSS_SELECTOR, 'input[type="email"]'))
                 )
-                log.info('Form loaded')
-
-                # Fill address fields using label-based selectors
-                fill_field_by_label(driver, 'Name', ship_to.get('name', ''))
+                safe_clear_and_type(email_field, ps_email)
+                time.sleep(0.3)
+                pass_field = label_driver.find_element(By.CSS_SELECTOR, 'input[type="password"]')
+                safe_clear_and_type(pass_field, ps_pass)
                 time.sleep(0.3)
                 try:
-                    driver.find_element(By.XPATH, "//label[text()='Name']/following-sibling::input").send_keys(Keys.ESCAPE)
-                except:
-                    pass
-                time.sleep(0.3)
+                    cb = label_driver.find_element(By.CSS_SELECTOR, 'input[type="checkbox"]')
+                    if not cb.is_selected(): cb.click()
+                except: pass
+                label_driver.find_element(By.CSS_SELECTOR, 'button[type="submit"]').click()
+                time.sleep(5)
+                label_driver.get('https://ship.pirateship.com/ship/single')
+                time.sleep(3)
+            else:
+                return {'success': False, 'error': 'PirateShip login required. Set email/password in bot Settings.'}
+        except:
+            pass  # No login needed — already logged in via cookies
 
-                fill_field_by_label(driver, 'Company (optional)', ship_to.get('company', ''))
-                time.sleep(0.2)
+        # Wait for the form to load
+        WebDriverWait(label_driver, 10).until(
+            EC.presence_of_element_located((By.XPATH, "//label[text()='Name']/following-sibling::input"))
+        )
+        log.info('Form loaded')
 
-                fill_field_by_label(driver, 'Address', ship_to.get('address', ''))
-                time.sleep(0.3)
-                try:
-                    driver.find_element(By.XPATH, "//label[text()='Address']/following-sibling::input").send_keys(Keys.ESCAPE)
-                except:
-                    pass
-                time.sleep(0.3)
+        # Fill address fields
+        fill_field_by_label(label_driver, 'Name', ship_to.get('name', ''))
+        time.sleep(0.3)
+        try: label_driver.find_element(By.XPATH, "//label[text()='Name']/following-sibling::input").send_keys(Keys.ESCAPE)
+        except: pass
+        time.sleep(0.3)
 
-                fill_field_by_label(driver, 'Apt / Unit / Suite / etc. (optional)', ship_to.get('address2', ''))
-                fill_field_by_label(driver, 'City', ship_to.get('city', ''))
-                fill_field_by_label(driver, 'State', ship_to.get('state', ''))
-                fill_field_by_label(driver, 'Zipcode', ship_to.get('zipcode', ''))
-                log.info('Address fields filled')
+        fill_field_by_label(label_driver, 'Company (optional)', ship_to.get('company', ''))
+        time.sleep(0.2)
 
-                if ship_to.get('phone'):
-                    fill_field_by_label(driver, 'Phone (optional)', ship_to['phone'])
+        fill_field_by_label(label_driver, 'Address', ship_to.get('address', ''))
+        time.sleep(0.3)
+        try: label_driver.find_element(By.XPATH, "//label[text()='Address']/following-sibling::input").send_keys(Keys.ESCAPE)
+        except: pass
+        time.sleep(0.3)
 
-                if ship_to.get('email'):
-                    fill_field_by_label(driver, 'Email (optional)', ship_to['email'])
-                    time.sleep(0.2)
-                    try:
-                        driver.find_element(By.XPATH, "//label[text()='Email (optional)']/following-sibling::input").send_keys(Keys.ESCAPE)
-                    except:
-                        pass
+        fill_field_by_label(label_driver, 'Apt / Unit / Suite / etc. (optional)', ship_to.get('address2', ''))
+        fill_field_by_label(label_driver, 'City', ship_to.get('city', ''))
+        fill_field_by_label(label_driver, 'State', ship_to.get('state', ''))
+        fill_field_by_label(label_driver, 'Zipcode', ship_to.get('zipcode', ''))
+        log.info('Address fields filled')
 
-                if package:
-                    time.sleep(0.5)
-                    if package.get('length'):
-                        fill_field_by_label(driver, 'Length', str(package['length']))
-                    if package.get('width'):
-                        fill_field_by_label(driver, 'Width', str(package['width']))
-                    if package.get('height'):
-                        fill_field_by_label(driver, 'Height', str(package['height']))
-                    if package.get('weight_lbs'):
-                        fill_field_by_label(driver, 'Pounds', str(package['weight_lbs']))
-                    if package.get('weight_oz'):
-                        fill_field_by_label(driver, 'Ounces', str(package['weight_oz']))
-                    log.info(f'Filled package dimensions: {package}')
+        if ship_to.get('phone'):
+            fill_field_by_label(label_driver, 'Phone (optional)', ship_to['phone'])
+        if ship_to.get('email'):
+            fill_field_by_label(label_driver, 'Email (optional)', ship_to['email'])
+            time.sleep(0.2)
+            try: label_driver.find_element(By.XPATH, "//label[text()='Email (optional)']/following-sibling::input").send_keys(Keys.ESCAPE)
+            except: pass
 
-                log.info('Label draft created successfully - ready for review on PirateShip')
-                return {'success': True, 'message': 'Label draft created on PirateShip. Review and finalize it there.'}
+        if package:
+            time.sleep(0.5)
+            if package.get('length'):
+                fill_field_by_label(label_driver, 'Length', str(package['length']))
+            if package.get('width'):
+                fill_field_by_label(label_driver, 'Width', str(package['width']))
+            if package.get('height'):
+                fill_field_by_label(label_driver, 'Height', str(package['height']))
+            if package.get('weight_lbs'):
+                fill_field_by_label(label_driver, 'Pounds', str(package['weight_lbs']))
+            if package.get('weight_oz'):
+                fill_field_by_label(label_driver, 'Ounces', str(package['weight_oz']))
+            log.info(f'Filled package dimensions: {package}')
 
-            except Exception as e:
-                err_msg = str(e).lower()
-                # Check if this is any kind of browser/session death
-                is_browser_dead = any(phrase in err_msg for phrase in [
-                    'invalid session id', 'no such session', 'session not created',
-                    'max retries exceeded', 'newconnectionerror', 'connectionrefused',
-                    'target machine actively refused', 'chrome not reachable',
-                    'unable to connect', 'connection was refused'
-                ])
-                if is_browser_dead:
-                    log.warning(f'Browser died (attempt {attempt + 1}) - reinitializing...')
-                    try:
-                        init_browser()
-                        log.info('Browser reinitialized')
-                    except:
-                        pass
-                    if attempt == 0:
-                        continue
-                    return {'success': False, 'error': 'Browser keeps crashing. Restart the bot and try again.'}
-                log.error(f'Error creating label: {e}')
-                return {'success': False, 'error': 'Label creation failed. Check the bot log for details.'}
-        return {'success': False, 'error': 'Failed after retries. Restart the bot.'}
+        log.info('Label draft created — Chrome left open for review')
+        return {'success': True, 'message': 'Label draft created on PirateShip. Review and finalize in the Chrome window.'}
+
+    except Exception as e:
+        log.error(f'Error creating label: {e}')
+        clean_err = str(e).split('\n')[0]
+        if len(clean_err) > 100:
+            clean_err = 'Failed to open Chrome or fill the form. Check the bot log.'
+        return {'success': False, 'error': clean_err}
+    # NOTE: Don't quit label_driver — leave Chrome open so user can review/finalize
 
 
 def fill_field_by_label(drv, label_text, value):
@@ -358,18 +379,11 @@ def check_auth():
 
 @app.route('/health', methods=['GET'])
 def health():
-    browser_ok = False
-    try:
-        if driver and driver.service.is_connectable():
-            # Test the actual session — current_url throws if Chrome died
-            driver.current_url
-            browser_ok = True
-    except:
-        browser_ok = False
+    # Bot is ready as long as Flask is running — Chrome is opened fresh per label
     return jsonify({
-        'status': 'ready' if browser_ok else 'offline',
-        'browser': browser_ok,
-        'ready': browser_ok,
+        'status': 'ready',
+        'browser': True,
+        'ready': True,
         'version': BOT_VERSION
     })
 
@@ -426,17 +440,9 @@ def start_heartbeat():
                 if kassets_url and bot_secret:
                     import urllib.request
                     import urllib.error
-                    # Check if browser session is actually alive
-                    browser_alive = False
-                    try:
-                        if driver and driver.service.is_connectable():
-                            driver.current_url
-                            browser_alive = True
-                    except:
-                        pass
                     req = urllib.request.Request(
                         f'{kassets_url}/api/bot/heartbeat',
-                        data=json.dumps({'secret': bot_secret, 'browser': browser_alive, 'version': BOT_VERSION}).encode('utf-8'),
+                        data=json.dumps({'secret': bot_secret, 'browser': True, 'version': BOT_VERSION}).encode('utf-8'),
                         headers={
                             'Content-Type': 'application/json',
                             'User-Agent': 'KassetsBot/1.0'
@@ -471,15 +477,11 @@ if __name__ == '__main__':
  =============================================
    Kassets PirateShip Label Bot v{BOT_VERSION}
  =============================================
-   1. Chrome will open - log into PirateShip
-   2. Keep this running - Kassets sends labels
-   3. Labels are saved as DRAFTS for review
+   Chrome opens fresh for each label request.
+   Labels are saved as DRAFTS for review.
+   Keep this running - Kassets sends labels.
  =============================================
     """)
-
-    if not init_browser():
-        print('ERROR: Could not start Chrome. Make sure Chrome is installed.')
-        sys.exit(1)
 
     port = config.get('bot_port', 5555)
     start_heartbeat()
