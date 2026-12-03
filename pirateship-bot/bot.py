@@ -55,7 +55,68 @@ logging.basicConfig(
 log = logging.getLogger('pirateship-bot')
 
 # ========== SELENIUM BROWSER ==========
-# No persistent browser — Chrome opens fresh for each label request
+# Persistent Chrome browser — stays logged in between label requests
+label_driver = None
+PROFILE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'chrome-profile')
+
+
+def get_or_create_browser():
+    """Get the existing Chrome browser or open a new one with persistent profile."""
+    global label_driver
+
+    # Check if existing browser is still alive
+    if label_driver:
+        try:
+            label_driver.current_url
+            log.info('Reusing existing Chrome browser')
+            return label_driver
+        except:
+            log.info('Previous Chrome session dead — opening fresh')
+            label_driver = None
+
+    # Clean up before opening Chrome
+    import subprocess as _sp
+    try:
+        _sp.run(['taskkill', '/f', '/im', 'chromedriver.exe'], capture_output=True)
+        time.sleep(0.5)
+    except:
+        pass
+
+    # Clean Chrome profile lock files so it doesn't conflict
+    os.makedirs(PROFILE_DIR, exist_ok=True)
+    for lockfile in ['SingletonLock', 'SingletonSocket', 'SingletonCookie', 'lockfile']:
+        p = os.path.join(PROFILE_DIR, lockfile)
+        try:
+            os.remove(p)
+        except:
+            pass
+    # Also check Default subfolder
+    default_dir = os.path.join(PROFILE_DIR, 'Default')
+    if os.path.exists(default_dir):
+        for lockfile in ['lockfile', 'LOCK']:
+            p = os.path.join(default_dir, lockfile)
+            try:
+                os.remove(p)
+            except:
+                pass
+
+    options = Options()
+    options.add_argument(f'--user-data-dir={PROFILE_DIR}')
+    options.add_argument('--no-first-run')
+    options.add_argument('--no-default-browser-check')
+    options.add_argument('--no-sandbox')
+    options.add_argument('--disable-dev-shm-usage')
+    options.add_argument('--disable-gpu')
+    options.add_argument('--disable-extensions')
+    options.add_argument('--disable-blink-features=AutomationControlled')
+    options.add_experimental_option('excludeSwitches', ['enable-automation'])
+    options.add_experimental_option('useAutomationExtension', False)
+
+    service = Service(ChromeDriverManager().install())
+    label_driver = webdriver.Chrome(service=service, options=options)
+    label_driver.set_window_size(1400, 900)
+    log.info('Chrome opened with persistent profile')
+    return label_driver
 
 
 def safe_clear_and_type(element, text):
@@ -76,76 +137,39 @@ def create_label_draft(ship_to, package):
         ship_to: dict with name, company, address, address2, city, state, zipcode, country, phone, email
         package: dict with length, width, height, weight_lbs, weight_oz
     """
-    # Use a FRESH Chrome with a TEMP profile — avoids all profile lock issues
-    import tempfile
     log.info(f'Creating label draft for: {ship_to.get("name")} in {ship_to.get("city")}, {ship_to.get("state")}')
 
-    # Kill any stale chromedriver AND bot-spawned chrome before opening fresh
     try:
-        import subprocess as _sp
-        _sp.run(['taskkill', '/f', '/im', 'chromedriver.exe'], capture_output=True)
-        time.sleep(0.5)
-    except:
-        pass
+        drv = get_or_create_browser()
+    except Exception as e:
+        log.error(f'Could not open Chrome: {e}')
+        # Clipboard fallback
+        try:
+            import webbrowser, subprocess as _sp
+            addr_lines = [ship_to.get('name', ''), ship_to.get('company', ''), ship_to.get('address', ''),
+                          ship_to.get('address2', ''), f"{ship_to.get('city', '')}, {ship_to.get('state', '')} {ship_to.get('zipcode', '')}",
+                          ship_to.get('phone', ''), ship_to.get('email', '')]
+            _sp.run(['clip'], input='\n'.join(a for a in addr_lines if a).encode('utf-8'), check=True)
+            webbrowser.open('https://ship.pirateship.com/ship/single')
+            return {'success': False, 'error': 'Chrome failed to open. Address copied to clipboard.', 'fallback': True}
+        except:
+            pass
+        return {'success': False, 'error': 'Chrome failed to open. Restart the bot.'}
 
-    temp_profile = tempfile.mkdtemp(prefix='kassets_chrome_')
-    options = Options()
-    options.add_argument(f'--user-data-dir={temp_profile}')
-    options.add_argument('--no-first-run')
-    options.add_argument('--no-default-browser-check')
-    options.add_argument('--no-sandbox')
-    options.add_argument('--disable-dev-shm-usage')
-    options.add_argument('--disable-gpu')
-    options.add_argument('--disable-extensions')
-    options.add_argument('--disable-blink-features=AutomationControlled')
-    options.add_experimental_option('excludeSwitches', ['enable-automation'])
-    options.add_experimental_option('useAutomationExtension', False)
-
-    label_driver = None
+    label_driver = drv
     try:
-        log.info(f'Starting Chrome with temp profile: {temp_profile}')
-        service = Service(ChromeDriverManager().install())
-        log.info(f'ChromeDriver path: {service.path}')
-        label_driver = webdriver.Chrome(service=service, options=options)
-        label_driver.set_window_size(1400, 900)
-        log.info('Fresh Chrome opened with temp profile')
-
-        # Navigate to PirateShip — temp profile means login is always needed
-        fresh_cfg = load_config()
-        ps_email = fresh_cfg.get('pirateship_email', '')
-        ps_pass = fresh_cfg.get('pirateship_password', '')
-        if not ps_email or not ps_pass:
-            label_driver.quit()
-            return {'success': False, 'error': 'Set PirateShip email and password in bot Settings first.'}
-
+        # Navigate to the label form
         label_driver.get('https://ship.pirateship.com/ship/single')
         time.sleep(3)
-        log.info('Navigated to PirateShip')
+        log.info(f'Navigated to PirateShip — URL: {label_driver.current_url}')
 
-        # Auto-login
+        # Check if login is needed (persistent profile should stay logged in)
         try:
-            password_field = WebDriverWait(label_driver, 5).until(
-                EC.presence_of_element_located((By.CSS_SELECTOR, 'input[type="password"]'))
-            )
-            log.info('Login page detected — auto-logging in...')
-            email_field = label_driver.find_element(By.CSS_SELECTOR, 'input[type="email"]')
-            safe_clear_and_type(email_field, ps_email)
-            time.sleep(0.3)
-            safe_clear_and_type(password_field, ps_pass)
-            time.sleep(0.3)
-            try:
-                cb = label_driver.find_element(By.CSS_SELECTOR, 'input[type="checkbox"]')
-                if not cb.is_selected(): cb.click()
-            except: pass
-            label_driver.find_element(By.CSS_SELECTOR, 'button[type="submit"]').click()
-            log.info('Login submitted — waiting for redirect...')
-            time.sleep(8)
-            log.info(f'After login, URL is: {label_driver.current_url}')
-            # Navigate to the label form after login
-            label_driver.get('https://ship.pirateship.com/ship/single')
-            time.sleep(3)
-        except Exception as login_err:
-            log.info(f'No login page or login skipped: {login_err}')
+            label_driver.find_element(By.CSS_SELECTOR, 'input[type="password"]')
+            log.warning('Login page detected — log in manually in the Chrome window, then try again')
+            return {'success': False, 'error': 'PirateShip needs login. Log in manually in the Chrome window that opened, then click Create Label again.'}
+        except:
+            pass  # No password field = already logged in
 
         # Dismiss cookie consent banner if present
         try:
