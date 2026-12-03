@@ -859,8 +859,8 @@ const AssetManager = ({ user, onLogout }) => {
     setLoadingAction('Loading asset...');
     try {
       const photos = await api('/assets/'+asset.id+'/photos');
-      setEditingAsset({ ...asset, photos });
-    } catch(e) { setEditingAsset({ ...asset, photos: [] }); }
+      setEditingAsset({ ...asset, photos }); setLinkSearch(''); setLinkResults([]);
+    } catch(e) { setEditingAsset({ ...asset, photos: [] }); setLinkSearch(''); setLinkResults([]); }
     setLoadingAction('');
   };
   const [showAuditLog, setShowAuditLog] = useState(false);
@@ -878,10 +878,13 @@ const AssetManager = ({ user, onLogout }) => {
   const [visibleCount, setVisibleCount] = useState(50);
 
   // Map server asset to frontend format
-  const mapAsset = (x) => ({ id:x.id, name:x.name, category:x.category, serialNumber:x.serial_number||x.serialNumber||'', partNumber:x.part_number||x.partNumber||'', description:x.description||'', purchaseDate:x.purchase_date||x.purchaseDate||'', purchaseCost:parseFloat(x.purchase_cost??x.purchaseCost)|| 0, currentValue:parseFloat(x.current_value??x.currentValue)||0, quantity:parseInt(x.quantity)>=0?parseInt(x.quantity):1, depreciationRate:parseFloat(x.depreciation_rate??x.depreciationRate)||10, locationId:x.location_id!=null?parseInt(x.location_id):(x.locationId!=null?parseInt(x.locationId):null), photos:x.photos||[], thumbnailPhotoId:x.thumbnailPhotoId??null, notes:x.notes||[], qrCode:x.qr_code||x.qrCode||'', qrPublic:x.qr_public||x.qrPublic||false });
+  const mapAsset = (x) => ({ id:x.id, name:x.name, category:x.category, serialNumber:x.serial_number||x.serialNumber||'', partNumber:x.part_number||x.partNumber||'', description:x.description||'', purchaseDate:x.purchase_date||x.purchaseDate||'', purchaseCost:parseFloat(x.purchase_cost??x.purchaseCost)|| 0, currentValue:parseFloat(x.current_value??x.currentValue)||0, quantity:parseInt(x.quantity)>=0?parseInt(x.quantity):1, depreciationRate:parseFloat(x.depreciation_rate??x.depreciationRate)||10, locationId:x.location_id!=null?parseInt(x.location_id):(x.locationId!=null?parseInt(x.locationId):null), photos:x.photos||[], thumbnailPhotoId:x.thumbnailPhotoId??null, notes:x.notes||[], qrCode:x.qr_code||x.qrCode||'', qrPublic:x.qr_public||x.qrPublic||false, linkedAssetIds:x.linked_asset_ids||x.linkedAssetIds||[] });
   const [newAsset, setNewAsset] = useState({ name:'', category:'', purchaseDate:'', purchaseCost:0, currentValue:0, quantity:1, locationId:'', description:'', serialNumber:'', partNumber:'', depreciationRate:10, photos:[], qrCode:'' });
   const [showQrGenerator, setShowQrGenerator] = useState(false);
   const [qrGenerating, setQrGenerating] = useState(false);
+  const [linkSearch, setLinkSearch] = useState('');
+  const [linkResults, setLinkResults] = useState([]);
+  const [linkSearching, setLinkSearching] = useState(false);
   const [qrScanTarget, setQrScanTarget] = useState(null); // 'add' or 'edit'
   const [newLocation, setNewLocation] = useState({ name:'', address:'', parentId:'' });
   const [showChangePw, setShowChangePw] = useState(false);
@@ -1016,10 +1019,9 @@ const AssetManager = ({ user, onLogout }) => {
       if (orig && parseInt(editingAsset.locationId) !== parseInt(orig.locationId)) {
         notes.push(`📍 MOVED: ${getLocationName(parseInt(orig.locationId))} → ${getLocationName(parseInt(editingAsset.locationId))} by ${un} on ${ts}`);
       }
-      await api('/assets/'+editingAsset.id, { method:'PUT', body:JSON.stringify({ name:editingAsset.name, category:editingAsset.category, serialNumber:editingAsset.serialNumber, partNumber:editingAsset.partNumber, description:editingAsset.description, purchaseDate:editingAsset.purchaseDate, purchaseCost:editingAsset.purchaseCost, currentValue:editingAsset.currentValue, quantity:editingAsset.quantity, depreciationRate:editingAsset.depreciationRate, locationId:editingAsset.locationId, qrCode:editingAsset.qrCode, qrPublic:editingAsset.qrPublic }) });
+      const result = await api('/assets/'+editingAsset.id, { method:'PUT', body:JSON.stringify({ name:editingAsset.name, category:editingAsset.category, serialNumber:editingAsset.serialNumber, partNumber:editingAsset.partNumber, description:editingAsset.description, purchaseDate:editingAsset.purchaseDate, purchaseCost:editingAsset.purchaseCost, currentValue:editingAsset.currentValue, quantity:editingAsset.quantity, depreciationRate:editingAsset.depreciationRate, locationId:editingAsset.locationId, qrCode:editingAsset.qrCode, qrPublic:editingAsset.qrPublic, linkedAssetIds:editingAsset.linkedAssetIds||[] }) });
       const addedNotes = [];
       for (const n of notes) { const nn = await api('/assets/'+editingAsset.id+'/notes', { method:'POST', body:JSON.stringify({text:n}) }); addedNotes.push(nn); }
-      // Update state directly with editing values (parse numbers to avoid string types)
       const updatedAsset = {
         ...editingAsset,
         purchaseCost: parseFloat(editingAsset.purchaseCost) || 0,
@@ -1028,8 +1030,14 @@ const AssetManager = ({ user, onLogout }) => {
         depreciationRate: parseFloat(editingAsset.depreciationRate) || 10,
         locationId: editingAsset.locationId ? parseInt(editingAsset.locationId) : null,
       };
-      setAssets(prev => prev.map(a => a.id === editingAsset.id ? {...updatedAsset, notes:[...addedNotes, ...(a.notes||[])]} : a));
+      const movedIds = new Set(result.movedLinked || []);
+      setAssets(prev => prev.map(a => {
+        if (a.id === editingAsset.id) return {...updatedAsset, notes:[...addedNotes, ...(a.notes||[])]};
+        if (movedIds.has(a.id)) return {...a, locationId: updatedAsset.locationId};
+        return a;
+      }));
       setEditingAsset(null);
+      setLinkSearch(''); setLinkResults([]);
     } catch (e) { alert(e.message); }
     setLoadingAction('');
   };
@@ -1850,6 +1858,23 @@ const AssetManager = ({ user, onLogout }) => {
                   {editingAsset.qrPublic ? '🔓 Unlocked — no PIN needed when scanned' : '🔒 Locked — PIN required when scanned'}
                 </label>
               )}
+            </div>
+            <div style={{ marginBottom:12 }}>
+              <label style={{ display:'block', marginBottom:4, fontSize:12, color:'#94a3b8' }}>🔗 Linked Assets <span style={{ color:'#64748b', fontWeight:400 }}>(move together when location changes)</span></label>
+              {(editingAsset.linkedAssetIds||[]).length > 0 && <div style={{ display:'flex', flexDirection:'column', gap:4, marginBottom:8 }}>
+                {editingAsset.linkedAssetIds.map(lid => { const la = assets.find(a => a.id === lid); return la ? <div key={lid} style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:'6px 10px', background:'rgba(59,130,246,0.15)', borderRadius:8, fontSize:13 }}>
+                  <span><strong>{la.name}</strong>{la.serialNumber ? ` • SN: ${la.serialNumber}` : ''} <span style={{ color:'#64748b' }}>({la.category})</span></span>
+                  <button type="button" onClick={() => setEditingAsset({...editingAsset, linkedAssetIds: editingAsset.linkedAssetIds.filter(x => x !== lid)})} style={{ background:'none', border:'none', color:'#f87171', cursor:'pointer', fontSize:14, padding:'0 4px' }}>✕</button>
+                </div> : null; })}
+              </div>}
+              <div style={{ display:'flex', gap:8 }}>
+                <input className="input-field" placeholder="Search by serial # or name to link..." value={linkSearch} onChange={async (e) => { const v = e.target.value; setLinkSearch(v); if(v.length < 2) { setLinkResults([]); return; } setLinkSearching(true); try { const r = await api('/assets/search?q='+encodeURIComponent(v)); setLinkResults(r.filter(a => a.id !== editingAsset.id && !(editingAsset.linkedAssetIds||[]).includes(a.id))); } catch(e){} setLinkSearching(false); }} style={{ flex:1 }} />
+              </div>
+              {linkResults.length > 0 && <div style={{ background:'var(--bg-card-solid)', border:'1px solid var(--border-color)', borderRadius:8, marginTop:4, maxHeight:150, overflowY:'auto' }}>
+                {linkResults.map(r => <div key={r.id} onClick={() => { setEditingAsset({...editingAsset, linkedAssetIds:[...(editingAsset.linkedAssetIds||[]), r.id]}); setLinkSearch(''); setLinkResults([]); }} style={{ padding:'8px 12px', cursor:'pointer', fontSize:13, borderBottom:'1px solid rgba(148,163,184,0.08)' }} onMouseOver={e=>e.currentTarget.style.background='rgba(59,130,246,0.1)'} onMouseOut={e=>e.currentTarget.style.background='transparent'}>
+                  <strong>{r.name}</strong>{r.serial_number ? ` • SN: ${r.serial_number}` : ''} <span style={{ color:'#64748b' }}>({r.category} — {r.location_name})</span>
+                </div>)}
+              </div>}
             </div>
             <div style={{ marginBottom:12 }}>
               <div style={{ display:'flex', gap:4, marginBottom:4 }}>

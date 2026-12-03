@@ -528,6 +528,20 @@ module.exports = (db) => {
     res.json(db.getAssets(companyId));
   });
 
+  // Search assets by serial number for linking
+  router.get('/assets/search', auth, (req, res) => {
+    const companyId = getCompanyId(req);
+    if (!companyId) return res.json([]);
+    const q = (req.query.q || '').toLowerCase().trim();
+    if (!q) return res.json([]);
+    const all = db.getAssets(companyId);
+    const matches = all.filter(a =>
+      (a.serial_number && a.serial_number.toLowerCase().includes(q)) ||
+      (a.name && a.name.toLowerCase().includes(q))
+    ).slice(0, 10).map(a => ({ id: a.id, name: a.name, serial_number: a.serial_number, category: a.category, location_name: a.location_name }));
+    res.json(matches);
+  });
+
   router.post('/assets', auth, canEdit, (req, res) => {
     try {
       const companyId = getCompanyId(req);
@@ -560,8 +574,15 @@ module.exports = (db) => {
 
   router.put('/assets/:id', auth, canEdit, (req, res) => {
     try {
-      const { name, category, serialNumber, partNumber, description, purchaseDate, purchaseCost, currentValue, quantity, depreciationRate, locationId, qrCode, qrPublic } = req.body;
-      db.updateAsset(parseInt(req.params.id), {
+      const { name, category, serialNumber, partNumber, description, purchaseDate, purchaseCost, currentValue, quantity, depreciationRate, locationId, qrCode, qrPublic, linkedAssetIds } = req.body;
+      const assetId = parseInt(req.params.id);
+      const newLocId = locationId ? parseInt(locationId) : null;
+
+      // Check if location changed — if so, move linked assets too
+      const existing = db.getAsset(assetId);
+      const locationChanged = existing && newLocId !== null && parseInt(existing.location_id || 0) !== newLocId;
+
+      db.updateAsset(assetId, {
         name: sanitizeStr(name, 200),
         category: sanitizeStr(category, 100),
         serial_number: sanitizeStr(serialNumber, 100),
@@ -572,11 +593,25 @@ module.exports = (db) => {
         current_value: sanitizeNum(currentValue),
         quantity: parseInt(quantity) >= 0 ? parseInt(quantity) : 1,
         depreciation_rate: sanitizeNum(depreciationRate, 10),
-        location_id: locationId ? parseInt(locationId) : null,
+        location_id: newLocId,
         qr_code: sanitizeStr(qrCode || '', 50),
-        qr_public: qrPublic ? true : false
+        qr_public: qrPublic ? true : false,
+        linked_asset_ids: Array.isArray(linkedAssetIds) ? linkedAssetIds.map(Number).filter(n => n && n !== assetId) : undefined
       });
-      res.json({ message: 'Updated' });
+
+      // Move linked assets to same location
+      const movedLinked = [];
+      if (locationChanged && Array.isArray(linkedAssetIds) && linkedAssetIds.length > 0) {
+        for (const lid of linkedAssetIds) {
+          const linkedId = parseInt(lid);
+          if (linkedId && linkedId !== assetId) {
+            db.updateAsset(linkedId, { location_id: newLocId });
+            movedLinked.push(linkedId);
+          }
+        }
+      }
+
+      res.json({ message: 'Updated', movedLinked });
     } catch (e) {
       res.status(500).json({ error: e.message });
     }
