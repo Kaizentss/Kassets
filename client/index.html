@@ -2202,11 +2202,11 @@ const AssetManager = ({ user, onLogout }) => {
                       if (d.success) { alert('✅ Label draft created on PirateShip!\n\nGo to PirateShip to review and finalize.'); }
                       else {
                         let errMsg = (d.error||'Unknown error');
-                        // Clean up ugly technical errors
-                        if (errMsg.includes('HTTPConnectionPool') || errMsg.includes('ConnectionError') || errMsg.includes('Max retries')) errMsg = 'Browser crashed. The bot is restarting — try again in a moment.';
-                        else { errMsg = errMsg.split('\n')[0].replace(/Stacktrace:.*$/,'').replace(/Message:\s*/,'').trim(); }
-                        if (errMsg.toLowerCase().includes('try again') || errMsg.toLowerCase().includes('restarting')) { alert('⚠️ '+errMsg); }
-                        else { alert('Bot error: '+errMsg+'\n\nFalling back to manual mode.'); window.open('https://ship.pirateship.com/ship','_blank'); }
+                        if (errMsg.includes('HTTPConnectionPool') || errMsg.includes('ConnectionError') || errMsg.includes('Max retries') || errMsg.includes('session not created'))
+                          errMsg = 'Chrome automation failed. Address copied to clipboard — paste it into PirateShip.';
+                        else errMsg = errMsg.split('\n')[0].replace(/Stacktrace:.*$/,'').replace(/Message:\s*/,'').trim();
+                        if (d.fallback) { alert('📋 '+errMsg); }
+                        else { alert('⚠️ '+errMsg); if (!d.fallback) window.open('https://ship.pirateship.com/ship/single','_blank'); }
                       }
                     } catch(e) {
                       alert('Could not reach the bot at '+botUrl+'\n\nMake sure the bot is running and you are on the same network.\nFalling back to manual mode.');

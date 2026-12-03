@@ -103,7 +103,9 @@ def create_label_draft(ship_to, package):
 
     label_driver = None
     try:
+        log.info(f'Starting Chrome with temp profile: {temp_profile}')
         service = Service(ChromeDriverManager().install())
+        log.info(f'ChromeDriver path: {service.path}')
         label_driver = webdriver.Chrome(service=service, options=options)
         label_driver.set_window_size(1400, 900)
         log.info('Fresh Chrome opened with temp profile')
@@ -199,11 +201,35 @@ def create_label_draft(ship_to, package):
         return {'success': True, 'message': 'Label draft created on PirateShip. Review and finalize in the Chrome window.'}
 
     except Exception as e:
-        log.error(f'Error creating label: {e}')
-        clean_err = str(e).split('\n')[0]
-        if len(clean_err) > 100:
-            clean_err = 'Failed to open Chrome or fill the form. Check the bot log.'
-        return {'success': False, 'error': clean_err}
+        err_str = str(e)
+        log.error(f'Label creation error: {err_str}')
+
+        # Fallback: copy address to clipboard and open PirateShip in default browser
+        try:
+            import webbrowser
+            addr_lines = [ship_to.get('name', '')]
+            if ship_to.get('company'): addr_lines.append(ship_to['company'])
+            addr_lines.append(ship_to.get('address', ''))
+            if ship_to.get('address2'): addr_lines.append(ship_to['address2'])
+            addr_lines.append(f"{ship_to.get('city', '')}, {ship_to.get('state', '')} {ship_to.get('zipcode', '')}")
+            if ship_to.get('phone'): addr_lines.append(ship_to['phone'])
+            if ship_to.get('email'): addr_lines.append(ship_to['email'])
+            addr_text = '\n'.join(addr_lines)
+
+            # Copy to Windows clipboard
+            import subprocess as _sp
+            _sp.run(['clip'], input=addr_text.encode('utf-8'), check=True)
+            log.info('Address copied to clipboard as fallback')
+
+            # Open PirateShip in default browser
+            webbrowser.open('https://ship.pirateship.com/ship/single')
+            log.info('Opened PirateShip in default browser')
+
+            return {'success': False, 'error': 'Chrome automation failed. Address copied to clipboard — paste it into PirateShip (opened in your browser).', 'fallback': True}
+        except Exception as fb_err:
+            log.error(f'Fallback also failed: {fb_err}')
+
+        return {'success': False, 'error': 'Chrome could not start. Check bot log for details.'}
     # NOTE: Don't quit label_driver — leave Chrome open so user can review/finalize
 
 
