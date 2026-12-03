@@ -2159,15 +2159,27 @@ const AssetManager = ({ user, onLogout }) => {
             {/* Loan Request */}
             {canEditData && <div style={{ marginBottom:12 }}>
               <label style={{ display:'block', marginBottom:4, fontSize:12, color:'#94a3b8' }}>📋 Loan / Shipping {editingAsset._loanStatus === 'ready' ? <span style={{ color:'#4ade80', fontWeight:600 }}>✅ Info Received</span> : editingAsset._loanStatus === 'pending' ? <span style={{ color:'#fbbf24', fontWeight:600 }}>⏳ Awaiting Response</span> : ''}</label>
-              {editingAsset._loanStatus === 'ready' && editingAsset._loanShipTo && <div style={{ marginBottom:8, padding:'10px 12px', background:'rgba(34,197,94,0.1)', border:'1px solid rgba(34,197,94,0.2)', borderRadius:10, fontSize:13, position:'relative' }}>
-                <button type="button" onClick={async () => { if(confirm('Clear shipping info? This resets the loan request so you can send a new one.')) { try { await api('/assets/'+editingAsset.id+'/loan-requests',{method:'DELETE'}); setEditingAsset(prev => ({...prev, _loanStatus:null, _loanShipTo:null})); } catch(e) { alert(e.message); } } }} style={{ position:'absolute', top:8, right:8, background:'none', border:'none', color:'#64748b', cursor:'pointer', fontSize:14 }} title="Clear shipping info">✕</button>
-                <div style={{ color:'#4ade80', fontWeight:600, marginBottom:4 }}>📬 Ship To:</div>
-                <div style={{ color:'#e2e8f0' }}>{editingAsset._loanShipTo.name}{editingAsset._loanShipTo.company ? ' — '+editingAsset._loanShipTo.company : ''}</div>
-                <div style={{ color:'#94a3b8', fontSize:12 }}>{editingAsset._loanShipTo.address}{editingAsset._loanShipTo.address2 ? ', '+editingAsset._loanShipTo.address2 : ''}</div>
-                <div style={{ color:'#94a3b8', fontSize:12 }}>{editingAsset._loanShipTo.city}, {editingAsset._loanShipTo.state} {editingAsset._loanShipTo.zipcode}</div>
-                {editingAsset._loanShipTo.phone && <div style={{ color:'#64748b', fontSize:11, marginTop:2 }}>📱 {editingAsset._loanShipTo.phone}</div>}
-                {editingAsset._loanShipTo.email && <div style={{ color:'#64748b', fontSize:11 }}>✉️ {editingAsset._loanShipTo.email}</div>}
-              </div>}
+              {editingAsset._loanStatus === 'ready' && editingAsset._loanShipTo && (() => {
+                const s = editingAsset._loanShipTo;
+                const copyBtn = (text, label) => React.createElement('button', { type:'button', title:'Copy '+label, onClick: async (e) => { try { await navigator.clipboard.writeText(text); const btn = e.currentTarget; btn.textContent='✓'; setTimeout(()=>btn.textContent='📋',800); } catch(err){} }, style:{ background:'none', border:'none', color:'#64748b', cursor:'pointer', fontSize:11, padding:'0 2px', marginLeft:4, opacity:0.7 } }, '📋');
+                const copyAll = async (e) => {
+                  const lines = [s.name, s.company, s.address, s.address2, `${s.city}, ${s.state} ${s.zipcode}`, s.phone, s.email].filter(Boolean);
+                  try { await navigator.clipboard.writeText(lines.join('\n')); const btn = e.currentTarget; const orig = btn.textContent; btn.textContent='✓ Copied!'; setTimeout(()=>btn.textContent=orig,1200); } catch(err){}
+                };
+                return React.createElement('div', { style:{ marginBottom:8, padding:'10px 12px', background:'rgba(34,197,94,0.1)', border:'1px solid rgba(34,197,94,0.2)', borderRadius:10, fontSize:13, position:'relative' } },
+                  React.createElement('div', { style:{ position:'absolute', top:8, right:8, display:'flex', gap:4 } },
+                    React.createElement('button', { type:'button', onClick:copyAll, style:{ background:'rgba(34,197,94,0.2)', border:'1px solid rgba(34,197,94,0.3)', color:'#4ade80', cursor:'pointer', fontSize:11, padding:'2px 8px', borderRadius:6, fontWeight:600 }, title:'Copy all shipping info' }, '📋 Copy All'),
+                    React.createElement('button', { type:'button', onClick:async()=>{ if(confirm('Clear shipping info?')){ try { await api('/assets/'+editingAsset.id+'/loan-requests',{method:'DELETE'}); setEditingAsset(prev=>({...prev,_loanStatus:null,_loanShipTo:null})); } catch(err){ alert(err.message); } } }, style:{ background:'none', border:'none', color:'#64748b', cursor:'pointer', fontSize:14, padding:0 }, title:'Clear shipping info' }, '✕')
+                  ),
+                  React.createElement('div', { style:{ color:'#4ade80', fontWeight:600, marginBottom:6 } }, '📬 Ship To:'),
+                  React.createElement('div', { style:{ display:'flex', alignItems:'center', color:'#e2e8f0', marginBottom:2 } }, s.name, copyBtn(s.name, 'name')),
+                  s.company && React.createElement('div', { style:{ display:'flex', alignItems:'center', color:'#cbd5e1', fontSize:12, marginBottom:2 } }, s.company, copyBtn(s.company, 'company')),
+                  React.createElement('div', { style:{ display:'flex', alignItems:'center', color:'#94a3b8', fontSize:12, marginBottom:1 } }, s.address + (s.address2 ? ', '+s.address2 : ''), copyBtn(s.address + (s.address2 ? ', '+s.address2 : ''), 'address')),
+                  React.createElement('div', { style:{ display:'flex', alignItems:'center', color:'#94a3b8', fontSize:12, marginBottom:1 } }, `${s.city}, ${s.state} ${s.zipcode}`, copyBtn(`${s.city}, ${s.state} ${s.zipcode}`, 'city/state/zip')),
+                  s.phone && React.createElement('div', { style:{ display:'flex', alignItems:'center', color:'#64748b', fontSize:11, marginTop:2 } }, '📱 ', s.phone, copyBtn(s.phone, 'phone')),
+                  s.email && React.createElement('div', { style:{ display:'flex', alignItems:'center', color:'#64748b', fontSize:11 } }, '✉️ ', s.email, copyBtn(s.email, 'email'))
+                );
+              })()}
               <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
                 <button type="button" className="btn-secondary" style={{ padding:'8px 14px', fontSize:12 }} onClick={async () => {
                   try {
