@@ -400,6 +400,43 @@ def status():
         return jsonify({'status': 'disconnected'}), 500
 
 
+# ========== HEARTBEAT ==========
+def start_heartbeat():
+    """Send periodic heartbeat to Kassets server so it knows the bot is alive."""
+    def heartbeat_loop():
+        while True:
+            try:
+                cfg = load_config()
+                kassets_url = cfg.get('kassets_url', '').rstrip('/')
+                bot_secret = cfg.get('bot_secret', '')
+                if kassets_url and bot_secret:
+                    import urllib.request
+                    import urllib.error
+                    req = urllib.request.Request(
+                        f'{kassets_url}/api/bot/heartbeat',
+                        data=json.dumps({'secret': bot_secret}).encode('utf-8'),
+                        headers={'Content-Type': 'application/json'},
+                        method='POST'
+                    )
+                    try:
+                        resp = urllib.request.urlopen(req, timeout=5)
+                        if resp.status == 200:
+                            log.info('Heartbeat sent to Kassets')
+                        else:
+                            log.warning(f'Heartbeat response: {resp.status}')
+                    except urllib.error.URLError as e:
+                        log.warning(f'Heartbeat failed: {e}')
+                else:
+                    log.debug('No kassets_url or bot_secret configured - skipping heartbeat')
+            except Exception as e:
+                log.warning(f'Heartbeat error: {e}')
+            time.sleep(30)
+
+    t = threading.Thread(target=heartbeat_loop, daemon=True)
+    t.start()
+    log.info('Heartbeat thread started')
+
+
 # ========== MAIN ==========
 if __name__ == '__main__':
     print("""
@@ -417,6 +454,7 @@ if __name__ == '__main__':
         sys.exit(1)
 
     port = config.get('bot_port', 5555)
+    start_heartbeat()
     log.info('=============================================')
     log.info('  READY TO GO - Bot is ready to create labels')
     log.info('=============================================')

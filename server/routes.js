@@ -463,49 +463,36 @@ module.exports = (db) => {
   });
 
   // ========== SETTINGS (company-scoped) ==========
-  // ========== BOT PROXY ==========
-  // Proxy bot requests through the server to avoid mixed-content blocking
-  // (HTTPS kassets.app can't fetch HTTP bot on a LAN IP)
-  router.get('/bot/health', auth, async (req, res) => {
-    const companyId = getCompanyId(req);
-    if (!companyId) return res.json({ status: 'offline', browser: false, ready: false });
-    const settings = db.getSettings(companyId);
-    const botUrl = settings.bot_url;
-    if (!botUrl) return res.json({ status: 'offline', browser: false, ready: false });
-    try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 4000);
-      const r = await fetch(botUrl + '/health', { signal: controller.signal });
-      clearTimeout(timeout);
-      const d = await r.json();
-      res.json(d);
-    } catch (e) {
-      res.json({ status: 'offline', browser: false, ready: false });
+  // ========== BOT HEARTBEAT ==========
+  // The bot sends heartbeats TO the server (bot is on a LAN, server is in the cloud)
+  const botHeartbeats = {}; // companyId -> { lastSeen: timestamp }
+
+  router.post('/bot/heartbeat', (req, res) => {
+    // No auth middleware — bot authenticates with its secret
+    const secret = req.body && req.body.secret;
+    if (!secret) return res.status(400).json({ error: 'Missing secret' });
+    // Find which company this secret belongs to
+    const companies = db.getCompanies();
+    let matched = false;
+    for (const c of companies) {
+      const settings = db.getSettings(c.id);
+      if (settings.bot_secret && settings.bot_secret === secret) {
+        botHeartbeats[c.id] = { lastSeen: Date.now() };
+        matched = true;
+      }
     }
+    if (!matched) return res.status(401).json({ error: 'Invalid secret' });
+    res.json({ ok: true });
   });
 
-  router.post('/bot/create-label', auth, canEdit, async (req, res) => {
+  router.get('/bot/health', auth, (req, res) => {
     const companyId = getCompanyId(req);
-    if (!companyId) return res.status(400).json({ error: 'Company context required' });
+    if (!companyId) return res.json({ status: 'offline', ready: false });
     const settings = db.getSettings(companyId);
-    const botUrl = settings.bot_url;
-    const botSecret = settings.bot_secret;
-    if (!botUrl || !botSecret) return res.status(400).json({ error: 'Bot not configured' });
-    try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 30000);
-      const r = await fetch(botUrl + '/create-label', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Bot-Secret': botSecret },
-        body: JSON.stringify(req.body),
-        signal: controller.signal
-      });
-      clearTimeout(timeout);
-      const d = await r.json();
-      res.json(d);
-    } catch (e) {
-      res.status(502).json({ error: 'Could not reach the bot. Make sure it is running.' });
-    }
+    if (!settings.bot_url) return res.json({ status: 'offline', ready: false });
+    const hb = botHeartbeats[companyId];
+    const isAlive = hb && (Date.now() - hb.lastSeen < 60000); // alive if heartbeat within 60s
+    res.json({ status: isAlive ? 'ready' : 'offline', ready: isAlive, browser: isAlive });
   });
 
   router.get('/settings', auth, (req, res) => {

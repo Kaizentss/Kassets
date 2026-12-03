@@ -2184,7 +2184,8 @@ const AssetManager = ({ user, onLogout }) => {
                   if (botUrl && botSecret) {
                     try {
                       const pkg = { length:editingAsset.pkgLength, width:editingAsset.pkgWidth, height:editingAsset.pkgHeight, weight_lbs:editingAsset.pkgWeightLbs, weight_oz:editingAsset.pkgWeightOz };
-                      const d = await api('/bot/create-label', { method:'POST', body:JSON.stringify({ ship_to:s, package:pkg }) });
+                      const r = await fetch(botUrl+'/create-label', { method:'POST', headers:{'Content-Type':'application/json','X-Bot-Secret':botSecret}, body:JSON.stringify({ ship_to:s, package:pkg }) });
+                      const d = await r.json();
                       if (d.success) { alert('✅ Label draft created on PirateShip!\n\nGo to PirateShip to review and finalize.'); }
                       else {
                         const errMsg = (d.error||'Unknown error').split('\n')[0].replace(/Stacktrace:.*$/,'').trim();
@@ -2192,7 +2193,7 @@ const AssetManager = ({ user, onLogout }) => {
                         else { alert('Bot error: '+errMsg+'\n\nFalling back to manual mode.'); window.open('https://ship.pirateship.com/ship','_blank'); }
                       }
                     } catch(e) {
-                      alert('Could not reach the bot.\n\nMake sure the bot is running.\nFalling back to manual mode.');
+                      alert('Could not reach the bot at '+botUrl+'\n\nMake sure the bot is running and you are on the same network.\nFalling back to manual mode.');
                       const addr = `${s.name}\n${s.company?s.company+'\n':''}${s.address}\n${s.address2?s.address2+'\n':''}${s.city}, ${s.state} ${s.zipcode}`;
                       try { await navigator.clipboard.writeText(addr); } catch(e2) {}
                       window.open('https://ship.pirateship.com/ship','_blank');
