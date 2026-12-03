@@ -51,13 +51,21 @@ pip install -r requirements.txt
 if %errorlevel% neq 0 python -m pip install -r requirements.txt
 
 echo.
+echo Creating desktop shortcut...
+call create-shortcut.bat >nul 2>&1
+
+echo.
 echo ============================================
 echo   Setup complete!
 echo.
-echo   NEXT STEPS:
-echo   1. Edit config.json - set your bot_secret
-echo   2. Double-click start.bat to run the bot
-echo   3. Log into PirateShip in the browser
-echo   4. Set the bot URL in Kassets Settings
+echo   A "Kassets Bot" shortcut is on your desktop.
+echo   Double-click it to launch the bot GUI.
+echo.
+echo   FIRST TIME:
+echo   1. Launch Kassets Bot from desktop
+echo   2. Go to Settings tab, set your Bot Secret
+echo   3. Click Start Bot
+echo   4. Log into PirateShip in the browser
+echo   5. Set the bot URL in Kassets Settings
 echo ============================================
 pause

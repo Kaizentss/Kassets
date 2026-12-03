@@ -81,7 +81,35 @@ def init_browser():
 
         # Navigate to PirateShip
         driver.get('https://ship.pirateship.com/ship')
-        log.info('Navigated to PirateShip — log in if needed')
+        log.info('Navigated to PirateShip — checking login...')
+        time.sleep(3)
+
+        # Auto-login if credentials are saved and we're on the login page
+        try:
+            ps_email = config.get('pirateship_email', '')
+            ps_pass = config.get('pirateship_password', '')
+            if ps_email and ps_pass and ('login' in driver.current_url.lower() or 'log-in' in driver.current_url.lower() or 'sign' in driver.current_url.lower()):
+                log.info('Login page detected — auto-logging in...')
+                try:
+                    email_field = driver.find_element(By.CSS_SELECTOR, 'input[type="email"], input[name="email"], input[placeholder*="email" i]')
+                    safe_clear_and_type(email_field, ps_email)
+                    time.sleep(0.5)
+                    pass_field = driver.find_element(By.CSS_SELECTOR, 'input[type="password"]')
+                    safe_clear_and_type(pass_field, ps_pass)
+                    time.sleep(0.5)
+                    login_btn = driver.find_element(By.CSS_SELECTOR, 'button[type="submit"], input[type="submit"]')
+                    login_btn.click()
+                    time.sleep(3)
+                    log.info('Auto-login submitted')
+                except Exception as le:
+                    log.warning(f'Auto-login failed — log in manually: {le}')
+            elif 'ship' in driver.current_url.lower():
+                log.info('Already logged into PirateShip')
+            else:
+                log.info('Log into PirateShip if needed')
+        except:
+            pass
+
         return True
     except Exception as e:
         log.error(f'Failed to init browser: {e}')

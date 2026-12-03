@@ -1,0 +1,5 @@
+"""Kassets PirateShip Bot — GUI Launcher (no console window)"""
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+os.chdir(os.path.dirname(os.path.abspath(__file__)))
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'gui.py')).read())
