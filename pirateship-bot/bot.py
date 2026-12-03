@@ -188,7 +188,7 @@ def create_label_draft(ship_to, package):
     global driver
 
     with driver_lock:
-        for attempt in range(2):  # Try once, reinit and retry if session dies
+        for attempt in range(2):
             try:
                 if attempt > 0:
                     log.info(f'Retry attempt {attempt + 1}...')
@@ -204,82 +204,73 @@ def create_label_draft(ship_to, package):
                     if not driver:
                         return {'success': False, 'error': 'Could not restart browser. Restart the bot.'}
 
-            # Navigate directly to single-label form
-            driver.get('https://ship.pirateship.com/ship/single')
-            time.sleep(3)
-            log.info('Navigated to single label form')
+                # Navigate directly to single-label form
+                driver.get('https://ship.pirateship.com/ship/single')
+                time.sleep(3)
+                log.info('Navigated to single label form')
 
-            # Wait for the form to load — look for the Name field
-            WebDriverWait(driver, 10).until(
-                EC.presence_of_element_located((By.XPATH, "//label[text()='Name']/following-sibling::input"))
-            )
-            log.info('Form loaded')
+                # Wait for the form to load
+                WebDriverWait(driver, 10).until(
+                    EC.presence_of_element_located((By.XPATH, "//label[text()='Name']/following-sibling::input"))
+                )
+                log.info('Form loaded')
 
-            # Fill address fields using label-based selectors (from actual DOM inspection)
-            fill_field_by_label(driver, 'Name', ship_to.get('name', ''))
-            time.sleep(0.3)
-            # Dismiss any autocomplete dropdown by pressing Escape
-            try:
-                name_field = driver.find_element(By.XPATH, "//label[text()='Name']/following-sibling::input")
-                name_field.send_keys(Keys.ESCAPE)
-            except:
-                pass
-            time.sleep(0.3)
-
-            fill_field_by_label(driver, 'Company (optional)', ship_to.get('company', ''))
-            time.sleep(0.2)
-
-            fill_field_by_label(driver, 'Address', ship_to.get('address', ''))
-            time.sleep(0.3)
-            # Dismiss address autocomplete
-            try:
-                addr_field = driver.find_element(By.XPATH, "//label[text()='Address']/following-sibling::input")
-                addr_field.send_keys(Keys.ESCAPE)
-            except:
-                pass
-            time.sleep(0.3)
-
-            fill_field_by_label(driver, 'Apt / Unit / Suite / etc. (optional)', ship_to.get('address2', ''))
-            fill_field_by_label(driver, 'City', ship_to.get('city', ''))
-            fill_field_by_label(driver, 'State', ship_to.get('state', ''))
-            fill_field_by_label(driver, 'Zipcode', ship_to.get('zipcode', ''))
-            log.info('Address fields filled')
-
-            # Fill phone if available
-            if ship_to.get('phone'):
-                fill_field_by_label(driver, 'Phone (optional)', ship_to['phone'])
-
-            # Fill email if available
-            if ship_to.get('email'):
-                fill_field_by_label(driver, 'Email (optional)', ship_to['email'])
-                time.sleep(0.2)
+                # Fill address fields using label-based selectors
+                fill_field_by_label(driver, 'Name', ship_to.get('name', ''))
+                time.sleep(0.3)
                 try:
-                    email_field = driver.find_element(By.XPATH, "//label[text()='Email (optional)']/following-sibling::input")
-                    email_field.send_keys(Keys.ESCAPE)
+                    driver.find_element(By.XPATH, "//label[text()='Name']/following-sibling::input").send_keys(Keys.ESCAPE)
                 except:
                     pass
+                time.sleep(0.3)
 
-            # Fill package dimensions if provided
-            if package:
-                time.sleep(0.5)
-                if package.get('length'):
-                    fill_field_by_label(driver, 'Length', str(package['length']))
-                if package.get('width'):
-                    fill_field_by_label(driver, 'Width', str(package['width']))
-                if package.get('height'):
-                    fill_field_by_label(driver, 'Height', str(package['height']))
-                if package.get('weight_lbs'):
-                    fill_field_by_label(driver, 'Pounds', str(package['weight_lbs']))
-                if package.get('weight_oz'):
-                    fill_field_by_label(driver, 'Ounces', str(package['weight_oz']))
-                log.info(f'Filled package dimensions: {package}')
+                fill_field_by_label(driver, 'Company (optional)', ship_to.get('company', ''))
+                time.sleep(0.2)
 
-            log.info('Label draft created successfully - ready for review on PirateShip')
-            return {'success': True, 'message': 'Label draft created on PirateShip. Review and finalize it there.'}
+                fill_field_by_label(driver, 'Address', ship_to.get('address', ''))
+                time.sleep(0.3)
+                try:
+                    driver.find_element(By.XPATH, "//label[text()='Address']/following-sibling::input").send_keys(Keys.ESCAPE)
+                except:
+                    pass
+                time.sleep(0.3)
+
+                fill_field_by_label(driver, 'Apt / Unit / Suite / etc. (optional)', ship_to.get('address2', ''))
+                fill_field_by_label(driver, 'City', ship_to.get('city', ''))
+                fill_field_by_label(driver, 'State', ship_to.get('state', ''))
+                fill_field_by_label(driver, 'Zipcode', ship_to.get('zipcode', ''))
+                log.info('Address fields filled')
+
+                if ship_to.get('phone'):
+                    fill_field_by_label(driver, 'Phone (optional)', ship_to['phone'])
+
+                if ship_to.get('email'):
+                    fill_field_by_label(driver, 'Email (optional)', ship_to['email'])
+                    time.sleep(0.2)
+                    try:
+                        driver.find_element(By.XPATH, "//label[text()='Email (optional)']/following-sibling::input").send_keys(Keys.ESCAPE)
+                    except:
+                        pass
+
+                if package:
+                    time.sleep(0.5)
+                    if package.get('length'):
+                        fill_field_by_label(driver, 'Length', str(package['length']))
+                    if package.get('width'):
+                        fill_field_by_label(driver, 'Width', str(package['width']))
+                    if package.get('height'):
+                        fill_field_by_label(driver, 'Height', str(package['height']))
+                    if package.get('weight_lbs'):
+                        fill_field_by_label(driver, 'Pounds', str(package['weight_lbs']))
+                    if package.get('weight_oz'):
+                        fill_field_by_label(driver, 'Ounces', str(package['weight_oz']))
+                    log.info(f'Filled package dimensions: {package}')
+
+                log.info('Label draft created successfully - ready for review on PirateShip')
+                return {'success': True, 'message': 'Label draft created on PirateShip. Review and finalize it there.'}
 
             except Exception as e:
                 err_msg = str(e)
-                # If session died mid-operation, reinit and retry
                 if 'invalid session id' in err_msg.lower() or 'no such session' in err_msg.lower() or 'session not created' in err_msg.lower():
                     log.warning(f'Browser session died (attempt {attempt + 1}) - reinitializing...')
                     try:
@@ -288,7 +279,7 @@ def create_label_draft(ship_to, package):
                     except:
                         pass
                     if attempt == 0:
-                        continue  # Retry once
+                        continue
                     return {'success': False, 'error': 'Browser keeps crashing. Restart the bot and try again.'}
                 log.error(f'Error creating label: {e}')
                 clean_err = err_msg.split('\n')[0] if '\n' in err_msg else err_msg
