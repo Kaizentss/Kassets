@@ -655,6 +655,24 @@ module.exports = (db) => {
       // Check if location changed — if so, move linked assets too
       const locationChanged = existing && newLocId !== null && parseInt(existing.location_id || 0) !== newLocId;
 
+      const userName = req.user.displayName || req.user.username;
+      const companyId = getCompanyId(req);
+      const getLocName = (id) => { if (!id || !companyId) return 'Unknown'; const l = db.getLocation(id); return l?.name || 'Unknown'; };
+
+      // Detect if moving AWAY from shipping location (check in) — clear tracking
+      const shippingLocId = companyId ? (db.getSettings(companyId).default_shipping_location_id || null) : null;
+      const wasAtShippingLoc = existing && shippingLocId && parseInt(existing.location_id) === parseInt(shippingLocId);
+      const movingAway = wasAtShippingLoc && newLocId && parseInt(newLocId) !== parseInt(shippingLocId);
+
+      let finalOutbound = outboundTracking !== undefined ? sanitizeStr(outboundTracking || '', 100) : undefined;
+      let finalReturn = returnTracking !== undefined ? sanitizeStr(returnTracking || '', 100) : undefined;
+
+      // If checking in (moving away from shipping loc), clear tracking
+      if (movingAway) {
+        finalOutbound = '';
+        finalReturn = '';
+      }
+
       db.updateAsset(assetId, {
         name: sanitizeStr(name, 200),
         category: sanitizeStr(category, 100),
@@ -670,10 +688,31 @@ module.exports = (db) => {
         qr_code: sanitizeStr(qrCode || '', 50),
         qr_public: qrPublic ? true : false,
         linked_asset_ids: Array.isArray(linkedAssetIds) ? linkedAssetIds.map(Number).filter(n => n && n !== assetId) : undefined,
-        outbound_tracking: outboundTracking !== undefined ? sanitizeStr(outboundTracking || '', 100) : undefined,
-        return_tracking: returnTracking !== undefined ? sanitizeStr(returnTracking || '', 100) : undefined,
-        return_status: returnTracking && returnTracking.trim() ? (existing.return_status || 'pending') : undefined
+        outbound_tracking: finalOutbound,
+        return_tracking: finalReturn,
+        return_status: movingAway ? '' : (finalReturn && finalReturn.trim() ? (existing.return_status || 'pending') : undefined)
       });
+
+      // Auto-log notes
+      const autoNotes = [];
+      if (outboundChanged) {
+        autoNotes.push(`📦 SHIPPED OUT: Tracking ${sanitizeStr(outboundTracking, 100)} via ${/^1Z/i.test(outboundTracking)?'UPS':/^\d{12,15}$/.test(outboundTracking)?'FedEx':'carrier'} by ${userName}`);
+      }
+      if (returnTracking && returnTracking.trim() && (!existing.return_tracking || existing.return_tracking !== returnTracking.trim())) {
+        autoNotes.push(`📦 RETURN LABEL: Tracking ${sanitizeStr(returnTracking, 100)} added by ${userName}`);
+      }
+      if (locationChanged) {
+        autoNotes.push(`📍 MOVED: ${getLocName(parseInt(existing.location_id))} → ${getLocName(newLocId)} by ${userName}`);
+      }
+      if (movingAway && (existing.outbound_tracking || existing.return_tracking)) {
+        autoNotes.push(`✅ CHECKED IN: Tracking cleared (was outbound: ${existing.outbound_tracking || 'none'}, return: ${existing.return_tracking || 'none'}) by ${userName}`);
+      }
+
+      const addedNoteIds = [];
+      for (const noteText of autoNotes) {
+        const n = db.addNote(assetId, noteText, userName);
+        if (n) addedNoteIds.push(n.id);
+      }
 
       // Move linked assets to same location
       const movedLinked = [];
@@ -687,7 +726,7 @@ module.exports = (db) => {
         }
       }
 
-      res.json({ message: 'Updated', movedLinked, locationId: newLocId });
+      res.json({ message: 'Updated', movedLinked, locationId: newLocId, clearedTracking: movingAway });
     } catch (e) {
       res.status(500).json({ error: e.message });
     }

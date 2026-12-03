@@ -1184,19 +1184,17 @@ const AssetManager = ({ user, onLogout }) => {
     setLoadingAction('Saving changes...');
     try {
       const orig = assets.find(a => a.id === editingAsset.id);
-      const notes = [];
+      // Qty change notes (frontend-only — backend handles location/tracking notes)
+      const qtyNotes = [];
       const ts = new Date().toLocaleString('en-US',{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
       const un = user.displayName || user.username;
       if (orig && parseInt(editingAsset.quantity) !== parseInt(orig.quantity)) {
         const od=parseInt(orig.quantity), nd=parseInt(editingAsset.quantity), df=nd-od;
-        notes.push(df<0?`📦 QTY DEDUCTED: ${Math.abs(df)} removed (${od}→${nd}) by ${un} on ${ts}`:`📦 QTY ADDED: ${df} added (${od}→${nd}) by ${un} on ${ts}`);
-      }
-      if (orig && parseInt(editingAsset.locationId) !== parseInt(orig.locationId)) {
-        notes.push(`📍 MOVED: ${getLocationName(parseInt(orig.locationId))} → ${getLocationName(parseInt(editingAsset.locationId))} by ${un} on ${ts}`);
+        qtyNotes.push(df<0?`📦 QTY DEDUCTED: ${Math.abs(df)} removed (${od}→${nd}) by ${un} on ${ts}`:`📦 QTY ADDED: ${df} added (${od}→${nd}) by ${un} on ${ts}`);
       }
       const result = await api('/assets/'+editingAsset.id, { method:'PUT', body:JSON.stringify({ name:editingAsset.name, category:editingAsset.category, serialNumber:editingAsset.serialNumber, partNumber:editingAsset.partNumber, description:editingAsset.description, purchaseDate:editingAsset.purchaseDate, purchaseCost:editingAsset.purchaseCost, currentValue:editingAsset.currentValue, quantity:editingAsset.quantity, depreciationRate:editingAsset.depreciationRate, locationId:editingAsset.locationId, qrCode:editingAsset.qrCode, qrPublic:editingAsset.qrPublic, linkedAssetIds:editingAsset.linkedAssetIds||[], outboundTracking:editingAsset.outboundTracking||'', returnTracking:editingAsset.returnTracking||'' }) });
       const addedNotes = [];
-      for (const n of notes) { const nn = await api('/assets/'+editingAsset.id+'/notes', { method:'POST', body:JSON.stringify({text:n}) }); addedNotes.push(nn); }
+      for (const n of qtyNotes) { const nn = await api('/assets/'+editingAsset.id+'/notes', { method:'POST', body:JSON.stringify({text:n}) }); addedNotes.push(nn); }
       const updatedAsset = {
         ...editingAsset,
         purchaseCost: parseFloat(editingAsset.purchaseCost) || 0,
@@ -1205,6 +1203,12 @@ const AssetManager = ({ user, onLogout }) => {
         depreciationRate: parseFloat(editingAsset.depreciationRate) || 10,
         locationId: result.locationId != null ? result.locationId : (editingAsset.locationId ? parseInt(editingAsset.locationId) : null),
       };
+      // If tracking was cleared on check-in, update local state
+      if (result.clearedTracking) {
+        updatedAsset.outboundTracking = '';
+        updatedAsset.returnTracking = '';
+        updatedAsset.returnStatus = '';
+      }
       const movedIds = new Set(result.movedLinked || []);
       setAssets(prev => prev.map(a => {
         if (a.id === editingAsset.id) return {...updatedAsset, notes:[...addedNotes, ...(a.notes||[])]};
