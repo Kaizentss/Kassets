@@ -1085,6 +1085,7 @@ const AssetManager = ({ user, onLogout }) => {
       const r = await fetch((url||botUrl)+'/health', { signal: AbortSignal.timeout(3000) });
       const d = await r.json();
       if (d.ready) setBotStatus('ready');
+      else if (d.status === 'offline') setBotStatus('offline');
       else if (d.browser) setBotStatus('online');
       else setBotStatus('offline');
     } catch(e) { setBotStatus('offline'); }

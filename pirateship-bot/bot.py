@@ -66,6 +66,10 @@ def init_browser():
     options.add_argument(f'--user-data-dir={profile_dir}')
     options.add_argument('--no-first-run')
     options.add_argument('--no-default-browser-check')
+    options.add_argument('--no-sandbox')
+    options.add_argument('--disable-dev-shm-usage')
+    options.add_argument('--disable-gpu')
+    options.add_argument('--disable-extensions')
     options.add_argument('--disable-blink-features=AutomationControlled')
     options.add_experimental_option('excludeSwitches', ['enable-automation'])
     options.add_experimental_option('useAutomationExtension', False)
@@ -184,17 +188,21 @@ def create_label_draft(ship_to, package):
     global driver
 
     with driver_lock:
-        try:
-            log.info(f'Creating label draft for: {ship_to.get("name")} in {ship_to.get("city")}, {ship_to.get("state")}')
-
-            # Check if browser session is still valid, reinit if needed
+        for attempt in range(2):  # Try once, reinit and retry if session dies
             try:
-                driver.current_url
-            except Exception:
-                log.warning('Browser session invalid - reinitializing...')
-                init_browser()
-                if not driver:
-                    return {'success': False, 'error': 'Could not restart browser. Restart the bot.'}
+                if attempt > 0:
+                    log.info(f'Retry attempt {attempt + 1}...')
+
+                log.info(f'Creating label draft for: {ship_to.get("name")} in {ship_to.get("city")}, {ship_to.get("state")}')
+
+                # Check if browser session is still valid, reinit if needed
+                try:
+                    driver.current_url
+                except Exception:
+                    log.warning('Browser session invalid - reinitializing...')
+                    init_browser()
+                    if not driver:
+                        return {'success': False, 'error': 'Could not restart browser. Restart the bot.'}
 
             # Navigate directly to single-label form
             driver.get('https://ship.pirateship.com/ship/single')
@@ -269,21 +277,23 @@ def create_label_draft(ship_to, package):
             log.info('Label draft created successfully - ready for review on PirateShip')
             return {'success': True, 'message': 'Label draft created on PirateShip. Review and finalize it there.'}
 
-        except Exception as e:
-            err_msg = str(e)
-            # If session died mid-operation, try to recover for next time
-            if 'invalid session id' in err_msg.lower() or 'no such session' in err_msg.lower():
-                log.warning('Browser session died during label creation - reinitializing...')
-                try:
-                    init_browser()
-                    log.info('Browser reinitialized - retry the label from Kassets')
-                except:
-                    pass
-                return {'success': False, 'error': 'Browser session expired. Browser has been restarted — try again.'}
-            log.error(f'Error creating label: {e}')
-            # Return a clean error message, not the full stack trace
-            clean_err = err_msg.split('\n')[0] if '\n' in err_msg else err_msg
-            return {'success': False, 'error': clean_err}
+            except Exception as e:
+                err_msg = str(e)
+                # If session died mid-operation, reinit and retry
+                if 'invalid session id' in err_msg.lower() or 'no such session' in err_msg.lower() or 'session not created' in err_msg.lower():
+                    log.warning(f'Browser session died (attempt {attempt + 1}) - reinitializing...')
+                    try:
+                        init_browser()
+                        log.info('Browser reinitialized')
+                    except:
+                        pass
+                    if attempt == 0:
+                        continue  # Retry once
+                    return {'success': False, 'error': 'Browser keeps crashing. Restart the bot and try again.'}
+                log.error(f'Error creating label: {e}')
+                clean_err = err_msg.split('\n')[0] if '\n' in err_msg else err_msg
+                return {'success': False, 'error': clean_err}
+        return {'success': False, 'error': 'Failed after retries. Restart the bot.'}
 
 
 def fill_field_by_label(drv, label_text, value):
@@ -346,15 +356,16 @@ def health():
     browser_ok = False
     ready = False
     try:
-        browser_ok = driver is not None and driver.service.is_connectable()
-        if browser_ok:
+        if driver and driver.service.is_connectable():
+            # Actually test the session — current_url throws if Chrome died
             current_url = driver.current_url
-            # Ready if browser is on PirateShip (not on login page)
-            ready = 'pirateship.com' in current_url and '/ship' in current_url
+            browser_ok = True
+            ready = 'pirateship.com' in current_url
     except:
-        pass
+        # ChromeDriver running but browser session is dead
+        browser_ok = False
     return jsonify({
-        'status': 'ready' if ready else 'running',
+        'status': 'ready' if ready else ('running' if browser_ok else 'offline'),
         'browser': browser_ok,
         'ready': ready,
         'version': '1.0.0'
