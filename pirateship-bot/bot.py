@@ -278,9 +278,16 @@ def create_label_draft(ship_to, package):
                 return {'success': True, 'message': 'Label draft created on PirateShip. Review and finalize it there.'}
 
             except Exception as e:
-                err_msg = str(e)
-                if 'invalid session id' in err_msg.lower() or 'no such session' in err_msg.lower() or 'session not created' in err_msg.lower():
-                    log.warning(f'Browser session died (attempt {attempt + 1}) - reinitializing...')
+                err_msg = str(e).lower()
+                # Check if this is any kind of browser/session death
+                is_browser_dead = any(phrase in err_msg for phrase in [
+                    'invalid session id', 'no such session', 'session not created',
+                    'max retries exceeded', 'newconnectionerror', 'connectionrefused',
+                    'target machine actively refused', 'chrome not reachable',
+                    'unable to connect', 'connection was refused'
+                ])
+                if is_browser_dead:
+                    log.warning(f'Browser died (attempt {attempt + 1}) - reinitializing...')
                     try:
                         init_browser()
                         log.info('Browser reinitialized')
@@ -290,8 +297,7 @@ def create_label_draft(ship_to, package):
                         continue
                     return {'success': False, 'error': 'Browser keeps crashing. Restart the bot and try again.'}
                 log.error(f'Error creating label: {e}')
-                clean_err = err_msg.split('\n')[0] if '\n' in err_msg else err_msg
-                return {'success': False, 'error': clean_err}
+                return {'success': False, 'error': 'Label creation failed. Check the bot log for details.'}
         return {'success': False, 'error': 'Failed after retries. Restart the bot.'}
 
 
