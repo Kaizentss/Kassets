@@ -259,8 +259,20 @@ def create_label_draft(ship_to, package):
             fill_by_name('packagePreset.packageDetails.package.weight.ounces', package.get('weight_oz', ''))
             log.info(f'Filled package dimensions: {package}')
 
-        log.info('Label draft created — Chrome left open for review')
-        return {'success': True, 'message': 'Label draft created on PirateShip. Review and finalize in the Chrome window.'}
+        # Click "Get Rates" to save as draft
+        time.sleep(1)
+        try:
+            get_rates_btn = label_driver.find_element(By.CSS_SELECTOR, 'button[type="submit"]')
+            label_driver.execute_script("arguments[0].scrollIntoView(true);", get_rates_btn)
+            time.sleep(0.5)
+            get_rates_btn.click()
+            log.info('Clicked Get Rates — label saved as draft')
+            time.sleep(3)
+        except Exception as btn_err:
+            log.warning(f'Could not click Get Rates: {btn_err}')
+
+        log.info('Label draft created on PirateShip')
+        return {'success': True, 'message': 'Label draft created on PirateShip! Open PirateShip to review and finalize.'}
 
     except Exception as e:
         err_str = str(e)
