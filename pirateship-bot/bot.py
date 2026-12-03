@@ -415,17 +415,23 @@ def start_heartbeat():
                     req = urllib.request.Request(
                         f'{kassets_url}/api/bot/heartbeat',
                         data=json.dumps({'secret': bot_secret}).encode('utf-8'),
-                        headers={'Content-Type': 'application/json'},
+                        headers={
+                            'Content-Type': 'application/json',
+                            'User-Agent': 'KassetsBot/1.0'
+                        },
                         method='POST'
                     )
                     try:
                         resp = urllib.request.urlopen(req, timeout=5)
                         if resp.status == 200:
-                            log.info('Heartbeat sent to Kassets')
+                            log.info('Heartbeat OK')
                         else:
                             log.warning(f'Heartbeat response: {resp.status}')
+                    except urllib.error.HTTPError as he:
+                        body = he.read().decode('utf-8', errors='replace')[:200]
+                        log.warning(f'Heartbeat HTTP {he.code}: {body}')
                     except urllib.error.URLError as e:
-                        log.warning(f'Heartbeat failed: {e}')
+                        log.warning(f'Heartbeat failed: {e.reason}')
                 else:
                     log.debug('No kassets_url or bot_secret configured - skipping heartbeat')
             except Exception as e:
