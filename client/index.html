@@ -17,6 +17,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.24.7/babel.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@ericblade/quagga2@1.8.4/dist/quagga.min.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <style>
     :root {
@@ -170,11 +171,26 @@ const QrScanner = ({ onScan, onClose }) => {
               if (barcodes.length > 0 && barcodes[0].rawValue) { handleResult(barcodes[0].rawValue); return; }
             }).catch(() => { barcodeDetecting = false; });
           }
-          // Fallback: jsQR for QR codes on browsers without BarcodeDetector
-          if (!barcodeDetector && typeof jsQR !== 'undefined') {
-            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-            const code = jsQR(imageData.data, imageData.width, imageData.height, { inversionAttempts: 'dontInvert' });
-            if (code && code.data) { handleResult(code.data); return; }
+          // Fallback: jsQR for QR codes + Quagga for barcodes on browsers without BarcodeDetector
+          if (!barcodeDetector) {
+            if (typeof jsQR !== 'undefined') {
+              const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+              const code = jsQR(imageData.data, imageData.width, imageData.height, { inversionAttempts: 'dontInvert' });
+              if (code && code.data) { handleResult(code.data); return; }
+            }
+            // Quagga barcode scan (throttled to every 300ms)
+            if (typeof Quagga !== 'undefined' && !barcodeDetecting) {
+              const now = Date.now();
+              if (!scan._lastQuagga || now - scan._lastQuagga > 300) {
+                scan._lastQuagga = now;
+                barcodeDetecting = true;
+                const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+                Quagga.decodeSingle({ src: dataUrl, numOfWorkers: 0, locate: true, decoder: { readers: ['code_128_reader','code_39_reader','ean_reader','upc_reader','i2of5_reader','codabar_reader'] } }, function(result) {
+                  barcodeDetecting = false;
+                  if (result && result.codeResult && result.codeResult.code) { handleResult(result.codeResult.code); }
+                });
+              }
+            }
           }
           if (!cancelled) animFrame = requestAnimationFrame(scan);
         };
