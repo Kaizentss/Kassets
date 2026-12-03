@@ -96,6 +96,8 @@
       th { background: #f0f0f0 !important; }
       tr:last-child { background: #e0e0e0 !important; font-weight: bold !important; }
       @keyframes spin { to { transform: rotate(360deg); } }
+      @keyframes pulseGold { 0%,100% { box-shadow: 0 0 8px rgba(255,215,0,0.4); } 50% { box-shadow: 0 0 24px rgba(255,215,0,0.9), 0 0 48px rgba(255,215,0,0.3); } }
+      .btn-save-glow { animation: pulseGold 2s ease-in-out infinite; background: linear-gradient(135deg, #ffd700, #d4a000) !important; color: #0f172a !important; font-weight: 700 !important; }
     @page { margin: 0.5in; size: landscape; }
     }
   </style>
@@ -990,6 +992,7 @@ const AssetManager = ({ user, onLogout }) => {
   const [bulkTransferTo, setBulkTransferTo] = useState('');
   const [bulkCategoryTo, setBulkCategoryTo] = useState('');
   const [editingAsset, setEditingAsset] = useState(null);
+  const [editOriginal, setEditOriginal] = useState(null);
   const [editingLocation, setEditingLocation] = useState(null);
   const [locationSearch, setLocationSearch] = useState('');
   const [locDropdownOpen, setLocDropdownOpen] = useState(false);
@@ -1020,8 +1023,8 @@ const AssetManager = ({ user, onLogout }) => {
     setLoadingAction('Loading asset...');
     try {
       const photos = await api('/assets/'+asset.id+'/photos');
-      setEditingAsset({ ...asset, photos }); setLinkSearch(''); setLinkResults([]);
-    } catch(e) { setEditingAsset({ ...asset, photos: [] }); setLinkSearch(''); setLinkResults([]); }
+      setEditingAsset({ ...asset, photos }); setEditOriginal({ ...asset }); setLinkSearch(''); setLinkResults([]);
+    } catch(e) { setEditingAsset({ ...asset, photos: [] }); setEditOriginal({ ...asset }); setLinkSearch(''); setLinkResults([]); }
     setLoadingAction('');
   };
   const [showAuditLog, setShowAuditLog] = useState(false);
@@ -2137,7 +2140,7 @@ const AssetManager = ({ user, onLogout }) => {
             </div>
             <div style={{ display:'flex', gap:12, justifyContent:'flex-end' }}>
               <button className="btn-secondary" onClick={() => setEditingAsset(null)}>Cancel</button>
-              <button className="btn-primary" onClick={handleUpdateAsset}>Save Changes</button>
+              <button className={(() => { if(!editOriginal) return 'btn-primary'; const o=editOriginal, e=editingAsset; const changed = o.name!==e.name || o.category!==e.category || String(o.locationId)!==String(e.locationId) || o.serialNumber!==e.serialNumber || o.partNumber!==e.partNumber || o.description!==e.description || o.purchaseDate!==e.purchaseDate || String(o.purchaseCost)!==String(e.purchaseCost) || String(o.currentValue)!==String(e.currentValue) || String(o.quantity)!==String(e.quantity) || o.qrCode!==e.qrCode || o.qrPublic!==e.qrPublic || (e.outboundTracking||'')!==(o.outboundTracking||'') || (e.returnTracking||'')!==(o.returnTracking||'') || JSON.stringify(e.linkedAssetIds||[])!==JSON.stringify(o.linkedAssetIds||[]); return changed ? 'btn-primary btn-save-glow' : 'btn-primary'; })()} onClick={handleUpdateAsset}>Save Changes</button>
             </div>
           </div>
         </div>
