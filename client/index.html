@@ -1078,13 +1078,15 @@ const AssetManager = ({ user, onLogout }) => {
   const [defaultShippingLocationId, setDefaultShippingLocationId] = useState('');
   const [botUrl, setBotUrl] = useState('');
   const [botSecret, setBotSecret] = useState('');
-  const [botStatus, setBotStatus] = useState('unknown'); // 'online', 'offline', 'unknown'
+  const [botStatus, setBotStatus] = useState('unknown'); // 'ready', 'online', 'offline', 'unknown'
   const checkBotStatus = async (url) => {
     if (!url) { setBotStatus('unknown'); return; }
     try {
       const r = await fetch((url||botUrl)+'/health', { signal: AbortSignal.timeout(3000) });
       const d = await r.json();
-      setBotStatus(d.status === 'running' && d.browser ? 'online' : 'offline');
+      if (d.ready) setBotStatus('ready');
+      else if (d.browser) setBotStatus('online');
+      else setBotStatus('offline');
     } catch(e) { setBotStatus('offline'); }
   };
   React.useEffect(() => {
@@ -1623,9 +1625,9 @@ const AssetManager = ({ user, onLogout }) => {
           <button className="theme-toggle" onClick={toggleTheme} title={theme==='dark'?'Light mode':'Dark mode'}>{theme==='dark'?'☀️':'🌙'}</button>
           {user.companyName && <span className="location-badge">{user.companyName}</span>}
           {isAdminRole && <button className="btn-secondary" style={{ padding:'8px 12px', fontSize:12 }} onClick={() => setShowUserMgmt(true)}>Users</button>}
-          {botUrl && <span title={'PirateShip Bot: '+botStatus} style={{ display:'inline-flex', alignItems:'center', gap:4, padding:'6px 10px', fontSize:11, color: botStatus==='online'?'#4ade80':botStatus==='offline'?'#f87171':'#64748b', background: botStatus==='online'?'rgba(34,197,94,0.1)':botStatus==='offline'?'rgba(239,68,68,0.1)':'rgba(148,163,184,0.1)', borderRadius:8, cursor:'pointer' }} onClick={() => checkBotStatus(botUrl)}>
-            <span style={{ width:8, height:8, borderRadius:'50%', background: botStatus==='online'?'#4ade80':botStatus==='offline'?'#ef4444':'#64748b', display:'inline-block', animation: botStatus==='online'?'pulseGold 3s ease-in-out infinite':'none' }} />
-            🏴‍☠️ {botStatus==='online'?'Bot Online':botStatus==='offline'?'Bot Offline':'...'}
+          {botUrl && <span title={'PirateShip Bot: '+botStatus} style={{ display:'inline-flex', alignItems:'center', gap:4, padding:'6px 10px', fontSize:11, color: botStatus==='ready'?'#4ade80':botStatus==='online'?'#fbbf24':botStatus==='offline'?'#f87171':'#64748b', background: botStatus==='ready'?'rgba(34,197,94,0.1)':botStatus==='online'?'rgba(251,191,36,0.1)':botStatus==='offline'?'rgba(239,68,68,0.1)':'rgba(148,163,184,0.1)', borderRadius:8, cursor:'pointer' }} onClick={() => checkBotStatus(botUrl)}>
+            <span style={{ width:8, height:8, borderRadius:'50%', background: botStatus==='ready'?'#4ade80':botStatus==='online'?'#fbbf24':botStatus==='offline'?'#ef4444':'#64748b', display:'inline-block', animation: botStatus==='ready'?'pulseGold 3s ease-in-out infinite':'none' }} />
+            🏴‍☠️ {botStatus==='ready'?'Bot Ready':botStatus==='online'?'Bot Starting':botStatus==='offline'?'Bot Offline':'...'}
           </span>}
           <button className="btn-secondary" style={{ padding:'8px 12px', fontSize:12 }} onClick={() => setShowSettings(true)}>⚙️</button>
           {canEditData && <button className="btn-primary" style={{ padding:'8px 16px', fontSize:12 }} onClick={() => setShowAddAsset(true)}>+ Asset</button>}
@@ -2185,7 +2187,11 @@ const AssetManager = ({ user, onLogout }) => {
                       const r = await fetch(botUrl+'/create-label', { method:'POST', headers:{'Content-Type':'application/json','X-Bot-Secret':botSecret}, body:JSON.stringify({ ship_to:s, package:pkg }) });
                       const d = await r.json();
                       if (d.success) { alert('✅ Label draft created on PirateShip!\n\nGo to PirateShip to review and finalize.'); }
-                      else { alert('Bot error: '+(d.error||'Unknown error')+'\n\nFalling back to manual mode.'); window.open('https://ship.pirateship.com/ship','_blank'); }
+                      else {
+                        const errMsg = (d.error||'Unknown error').split('\n')[0].replace(/Stacktrace:.*$/,'').trim();
+                        if (errMsg.toLowerCase().includes('try again')) { alert('⚠️ '+errMsg); }
+                        else { alert('Bot error: '+errMsg+'\n\nFalling back to manual mode.'); window.open('https://ship.pirateship.com/ship','_blank'); }
+                      }
                     } catch(e) {
                       alert('Could not reach the bot at '+botUrl+'\n\nMake sure the bot is running.\nFalling back to manual mode.');
                       const addr = `${s.name}\n${s.company?s.company+'\n':''}${s.address}\n${s.address2?s.address2+'\n':''}${s.city}, ${s.state} ${s.zipcode}`;
@@ -2328,7 +2334,7 @@ const AssetManager = ({ user, onLogout }) => {
               <p style={{ fontSize:11, color:'#64748b', marginTop:4 }}>Assets auto-move here when an outbound tracking number is added</p>
             </div>}
             {user.role === 'master_admin' && <div style={{ marginBottom:20 }}>
-              <label style={{ display:'block', marginBottom:8, fontSize:14, color:'#94a3b8' }}>🏴‍☠️ PirateShip Label Bot {botUrl && <span style={{ fontSize:12, fontWeight:600, color: botStatus==='online'?'#4ade80':botStatus==='offline'?'#f87171':'#64748b' }}>● {botStatus==='online'?'Online':botStatus==='offline'?'Offline':'Checking...'}</span>}</label>
+              <label style={{ display:'block', marginBottom:8, fontSize:14, color:'#94a3b8' }}>🏴‍☠️ PirateShip Label Bot {botUrl && <span style={{ fontSize:12, fontWeight:600, color: botStatus==='ready'?'#4ade80':botStatus==='online'?'#fbbf24':botStatus==='offline'?'#f87171':'#64748b' }}>● {botStatus==='ready'?'Ready':botStatus==='online'?'Starting...':botStatus==='offline'?'Offline':'Checking...'}</span>}</label>
               <div style={{ background:'rgba(15,23,42,0.5)', borderRadius:12, padding:16, border:'1px solid var(--border-color)' }}>
                 <div style={{ marginBottom:12 }}>
                   <label style={{ fontSize:12, color:'#64748b', display:'block', marginBottom:4 }}>Bot URL (e.g. http://192.168.1.100:5555)</label>

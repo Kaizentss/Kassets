@@ -187,6 +187,15 @@ def create_label_draft(ship_to, package):
         try:
             log.info(f'Creating label draft for: {ship_to.get("name")} in {ship_to.get("city")}, {ship_to.get("state")}')
 
+            # Check if browser session is still valid, reinit if needed
+            try:
+                driver.current_url
+            except Exception:
+                log.warning('Browser session invalid - reinitializing...')
+                init_browser()
+                if not driver:
+                    return {'success': False, 'error': 'Could not restart browser. Restart the bot.'}
+
             # Navigate directly to single-label form
             driver.get('https://ship.pirateship.com/ship/single')
             time.sleep(3)
@@ -261,8 +270,20 @@ def create_label_draft(ship_to, package):
             return {'success': True, 'message': 'Label draft created on PirateShip. Review and finalize it there.'}
 
         except Exception as e:
+            err_msg = str(e)
+            # If session died mid-operation, try to recover for next time
+            if 'invalid session id' in err_msg.lower() or 'no such session' in err_msg.lower():
+                log.warning('Browser session died during label creation - reinitializing...')
+                try:
+                    init_browser()
+                    log.info('Browser reinitialized - retry the label from Kassets')
+                except:
+                    pass
+                return {'success': False, 'error': 'Browser session expired. Browser has been restarted — try again.'}
             log.error(f'Error creating label: {e}')
-            return {'success': False, 'error': str(e)}
+            # Return a clean error message, not the full stack trace
+            clean_err = err_msg.split('\n')[0] if '\n' in err_msg else err_msg
+            return {'success': False, 'error': clean_err}
 
 
 def fill_field_by_label(drv, label_text, value):
@@ -322,9 +343,20 @@ def check_auth():
 
 @app.route('/health', methods=['GET'])
 def health():
+    browser_ok = False
+    ready = False
+    try:
+        browser_ok = driver is not None and driver.service.is_connectable()
+        if browser_ok:
+            current_url = driver.current_url
+            # Ready if browser is on PirateShip (not on login page)
+            ready = 'pirateship.com' in current_url and '/ship' in current_url
+    except:
+        pass
     return jsonify({
-        'status': 'running',
-        'browser': driver is not None and driver.service.is_connectable(),
+        'status': 'ready' if ready else 'running',
+        'browser': browser_ok,
+        'ready': ready,
         'version': '1.0.0'
     })
 
@@ -386,8 +418,10 @@ if __name__ == '__main__':
         sys.exit(1)
 
     port = config.get('bot_port', 5555)
-    print(f'\n[*] Bot API running on http://localhost:{port}')
-    print(f'[*] Secret: {config.get("bot_secret")}')
-    print(f'\nSet this URL and secret in Kassets Settings to connect.\n')
+    log.info('=============================================')
+    log.info('  READY TO GO - Bot is ready to create labels')
+    log.info('=============================================')
+    log.info(f'Bot API running on http://localhost:{port}')
+    log.info(f'Set this URL and secret in Kassets Settings to connect.')
 
     app.run(host='0.0.0.0', port=port, debug=False)
