@@ -195,14 +195,25 @@ const QrScanner = ({ onScan, onClose, scanMode }) => {
               const code = jsQR(imageData.data, imageData.width, imageData.height, { inversionAttempts: 'dontInvert' });
               if (code && code.data) { handleResult(code.data); return; }
             }
-            // Quagga barcode scan (throttled to every 300ms)
+            // Quagga barcode scan (throttled to every 400ms) with B&W preprocessing
             if (typeof Quagga !== 'undefined' && !barcodeDetecting) {
               const now = Date.now();
-              if (!scan._lastQuagga || now - scan._lastQuagga > 300) {
+              if (!scan._lastQuagga || now - scan._lastQuagga > 400) {
                 scan._lastQuagga = now;
                 barcodeDetecting = true;
-                const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
-                Quagga.decodeSingle({ src: dataUrl, numOfWorkers: 0, locate: true, decoder: { readers: ['code_128_reader','code_39_reader','ean_reader','upc_reader','i2of5_reader','codabar_reader'] } }, function(result) {
+                // Preprocess to black & white for better barcode detection
+                const bwC = document.createElement('canvas');
+                bwC.width = canvas.width; bwC.height = canvas.height;
+                const bwX = bwC.getContext('2d');
+                const iD = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                const bwD = bwX.createImageData(canvas.width, canvas.height);
+                for (let i = 0; i < iD.data.length; i += 4) {
+                  const g = iD.data[i]*0.299 + iD.data[i+1]*0.587 + iD.data[i+2]*0.114;
+                  const bw = g > 128 ? 255 : 0;
+                  bwD.data[i] = bwD.data[i+1] = bwD.data[i+2] = bw; bwD.data[i+3] = 255;
+                }
+                bwX.putImageData(bwD, 0, 0);
+                Quagga.decodeSingle({ src: bwC.toDataURL('image/png'), numOfWorkers: 0, locate: true, locator:{ halfSample:false, patchSize:'large' }, decoder: { readers: ['code_128_reader','code_39_reader'] } }, function(result) {
                   barcodeDetecting = false;
                   if (result && result.codeResult && result.codeResult.code) { handleResult(result.codeResult.code); }
                 });
@@ -260,11 +271,38 @@ const QrScanner = ({ onScan, onClose, scanMode }) => {
               };
               reader.readAsDataURL(file);
               function tryQuaggaPhoto(canvas) {
-                if (typeof Quagga === 'undefined') return;
-                Quagga.decodeSingle({ src: canvas.toDataURL('image/png'), numOfWorkers: 0, locate: true, locator: { halfSample: false, patchSize: 'large' }, decoder: { readers:['code_128_reader','code_39_reader','ean_reader','upc_reader'] } }, function(result) {
-                  if (result && result.codeResult && result.codeResult.code) { if(streamRef.current) streamRef.current.getTracks().forEach(t=>t.stop()); onScan(result.codeResult.code); }
-                  else { alert('Could not read barcode. Try holding the camera closer and straighter.'); }
-                });
+                if (typeof Quagga === 'undefined') { alert('Barcode scanner not loaded. Please reload and try again.'); return; }
+                // Preprocess: convert to high-contrast black & white for better barcode reading
+                const pCtx = canvas.getContext('2d');
+                const imgData = pCtx.getImageData(0, 0, canvas.width, canvas.height);
+                const bwCanvas = document.createElement('canvas');
+                bwCanvas.width = canvas.width; bwCanvas.height = canvas.height;
+                const bwCtx = bwCanvas.getContext('2d');
+                const bwData = bwCtx.createImageData(canvas.width, canvas.height);
+                for (let i = 0; i < imgData.data.length; i += 4) {
+                  const gray = imgData.data[i] * 0.299 + imgData.data[i+1] * 0.587 + imgData.data[i+2] * 0.114;
+                  const bw = gray > 128 ? 255 : 0;
+                  bwData.data[i] = bwData.data[i+1] = bwData.data[i+2] = bw; bwData.data[i+3] = 255;
+                }
+                bwCtx.putImageData(bwData, 0, 0);
+                // Try multiple configurations
+                const configs = [
+                  { src: bwCanvas.toDataURL('image/png'), numOfWorkers:0, locate:true, locator:{halfSample:false, patchSize:'large'}, decoder:{readers:['code_128_reader']} },
+                  { src: bwCanvas.toDataURL('image/png'), numOfWorkers:0, locate:true, locator:{halfSample:true, patchSize:'medium'}, decoder:{readers:['code_128_reader','code_39_reader']} },
+                  { src: canvas.toDataURL('image/png'), numOfWorkers:0, locate:true, locator:{halfSample:false, patchSize:'large'}, decoder:{readers:['code_128_reader','code_39_reader','ean_reader','upc_reader']} }
+                ];
+                let tried = 0;
+                function tryNext() {
+                  if (tried >= configs.length) { alert('Could not read barcode. Try:\n• Hold camera closer to JUST the barcode\n• Keep label flat and well-lit\n• Avoid glare'); return; }
+                  Quagga.decodeSingle(configs[tried++], function(result) {
+                    if (result && result.codeResult && result.codeResult.code) {
+                      const val = result.codeResult.code;
+                      if(streamRef.current) streamRef.current.getTracks().forEach(t=>t.stop());
+                      onScan(val);
+                    } else { tryNext(); }
+                  });
+                }
+                tryNext();
               }
             }})
           )
