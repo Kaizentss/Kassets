@@ -345,20 +345,17 @@ def check_auth():
 @app.route('/health', methods=['GET'])
 def health():
     browser_ok = False
-    ready = False
     try:
         if driver and driver.service.is_connectable():
-            # Actually test the session — current_url throws if Chrome died
-            current_url = driver.current_url
+            # Test the actual session — current_url throws if Chrome died
+            driver.current_url
             browser_ok = True
-            ready = 'pirateship.com' in current_url
     except:
-        # ChromeDriver running but browser session is dead
         browser_ok = False
     return jsonify({
-        'status': 'ready' if ready else ('running' if browser_ok else 'offline'),
+        'status': 'ready' if browser_ok else 'offline',
         'browser': browser_ok,
-        'ready': ready,
+        'ready': browser_ok,
         'version': '1.0.0'
     })
 
