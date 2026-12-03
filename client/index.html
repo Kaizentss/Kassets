@@ -885,6 +885,16 @@ const AssetManager = ({ user, onLogout }) => {
   const [linkSearch, setLinkSearch] = useState('');
   const [linkResults, setLinkResults] = useState([]);
   const [linkSearching, setLinkSearching] = useState(false);
+  const [pinColorPicker, setPinColorPicker] = useState(null);
+  const pinColors = ['#ef4444','#f97316','#eab308','#22c55e','#06b6d4','#3b82f6','#8b5cf6','#ec4899','#f43f5e','#14b8a6'];
+  const handlePinLocation = async (locId, pinned, color) => {
+    try {
+      const loc = locations.find(l => l.id === locId);
+      if (!loc) return;
+      await api('/locations/'+locId, { method:'PUT', body:JSON.stringify({ name:loc.name, address:loc.address, parentId:loc.parentId, pinned, pinColor:color||null }) });
+      setLocations(prev => prev.map(l => l.id === locId ? {...l, pinned, pinColor:color||null} : l));
+    } catch(e) { alert(e.message); }
+  };
   const [qrScanTarget, setQrScanTarget] = useState(null); // 'add' or 'edit'
   const [newLocation, setNewLocation] = useState({ name:'', address:'', parentId:'' });
   const [showChangePw, setShowChangePw] = useState(false);
@@ -934,7 +944,7 @@ const AssetManager = ({ user, onLogout }) => {
     try {
       const [a,l,c,s] = await Promise.all([api('/assets'), api('/locations'), api('/categories'), api('/settings')]);
       setAssets(a.map(mapAsset));
-      setLocations(l.map(x => ({ id:x.id, name:x.name, address:x.address, parentId:x.parent_id||null })).sort((a,b) => a.name.localeCompare(b.name, undefined, { numeric:true, sensitivity:'base' })));
+      setLocations(l.map(x => ({ id:x.id, name:x.name, address:x.address, parentId:x.parent_id||null, pinned:x.pinned||false, pinColor:x.pin_color||null, pinOrder:x.pin_order||0 })).sort((a,b) => a.name.localeCompare(b.name, undefined, { numeric:true, sensitivity:'base' })));
       setCategories(c.map(x => x.name).sort((a,b) => a.localeCompare(b, undefined, { numeric:true, sensitivity:'base' })));
       setCompanyName(s.company_name || '');
       // Store company default colors
@@ -1509,36 +1519,36 @@ const AssetManager = ({ user, onLogout }) => {
                             const search = locDropdownSearch.toLowerCase();
                             const matchesSearch = (l) => !search || l.name.toLowerCase().includes(search);
                             const countAssets = (locId) => assets.filter(a => a.locationId === locId || getChildren(locId).some(c => c.id === a.locationId)).length;
-                            const parents = topLocations.filter(l => matchesSearch(l) || getChildren(l.id).some(matchesSearch));
-                            const standaloneChildren = search ? locations.filter(l => l.parentId && matchesSearch(l) && !parents.find(p => p.id === l.parentId)) : [];
-                            return [...parents.flatMap(p => {
-                              const children = getChildren(p.id).filter(matchesSearch);
-                              const isSelected = filterLocation === String(p.id);
-                              const ac = countAssets(p.id);
-                              const tiles = [<div key={p.id} onClick={() => { setFilterLocation(String(p.id)); setLocDropdownOpen(false); setSelectedAssets([]); }} style={{ padding:16, borderRadius:12, cursor:'pointer', textAlign:'center', border: isSelected ? '2px solid #3b82f6' : '2px solid rgba(148,163,184,0.15)', background: isSelected ? 'rgba(59,130,246,0.15)' : 'rgba(30,41,59,0.5)', transition:'all 0.2s' }} onMouseEnter={e => { if(!isSelected) { e.currentTarget.style.background='rgba(59,130,246,0.08)'; e.currentTarget.style.borderColor='#3b82f6'; } }} onMouseLeave={e => { if(!isSelected) { e.currentTarget.style.background='rgba(30,41,59,0.5)'; e.currentTarget.style.borderColor='rgba(148,163,184,0.15)'; } }}>
-                                <div style={{ fontSize:24, marginBottom:6 }}>📍</div>
-                                <div style={{ fontWeight:600, fontSize:14 }}>{p.name}</div>
-                                <div style={{ fontSize:12, color:'#64748b', marginTop:4 }}>{ac} asset{ac!==1?'s':''}</div>
-                              </div>];
-                              children.forEach(c => {
-                                const cSelected = filterLocation === String(c.id);
-                                const cc = assets.filter(a => a.locationId === c.id).length;
-                                tiles.push(<div key={c.id} onClick={() => { setFilterLocation(String(c.id)); setLocDropdownOpen(false); setSelectedAssets([]); }} style={{ padding:16, borderRadius:12, cursor:'pointer', textAlign:'center', border: cSelected ? '2px solid #3b82f6' : '2px solid rgba(148,163,184,0.1)', background: cSelected ? 'rgba(59,130,246,0.15)' : 'rgba(15,23,42,0.5)', transition:'all 0.2s' }} onMouseEnter={e => { if(!cSelected) { e.currentTarget.style.background='rgba(59,130,246,0.08)'; e.currentTarget.style.borderColor='#3b82f6'; } }} onMouseLeave={e => { if(!cSelected) { e.currentTarget.style.background='rgba(15,23,42,0.5)'; e.currentTarget.style.borderColor='rgba(148,163,184,0.1)'; } }}>
-                                  <div style={{ fontSize:18, marginBottom:6 }}>↳</div>
-                                  <div style={{ fontWeight:500, fontSize:13 }}>{c.name}</div>
-                                  <div style={{ fontSize:11, color:'#64748b', marginTop:4 }}>{cc} asset{cc!==1?'s':''}</div>
-                                </div>);
-                              });
-                              return tiles;
-                            }), ...standaloneChildren.map(c => {
-                              const cSelected = filterLocation === String(c.id);
-                              const cc = assets.filter(a => a.locationId === c.id).length;
-                              return <div key={c.id} onClick={() => { setFilterLocation(String(c.id)); setLocDropdownOpen(false); setSelectedAssets([]); }} style={{ padding:16, borderRadius:12, cursor:'pointer', textAlign:'center', border: cSelected ? '2px solid #3b82f6' : '2px solid rgba(148,163,184,0.1)', background: cSelected ? 'rgba(59,130,246,0.15)' : 'rgba(15,23,42,0.5)', transition:'all 0.2s' }} onMouseEnter={e => { if(!cSelected) { e.currentTarget.style.background='rgba(59,130,246,0.08)'; e.currentTarget.style.borderColor='#3b82f6'; } }} onMouseLeave={e => { if(!cSelected) { e.currentTarget.style.background='rgba(15,23,42,0.5)'; e.currentTarget.style.borderColor='rgba(148,163,184,0.1)'; } }}>
-                                <div style={{ fontSize:18, marginBottom:6 }}>↳</div>
-                                <div style={{ fontWeight:500, fontSize:13 }}>{c.name}</div>
-                                <div style={{ fontSize:11, color:'#64748b', marginTop:4 }}>{cc} asset{cc!==1?'s':''}</div>
+                            const allLocs = topLocations.filter(l => matchesSearch(l) || getChildren(l.id).some(matchesSearch));
+                            const standaloneChildren = search ? locations.filter(l => l.parentId && matchesSearch(l) && !allLocs.find(p => p.id === l.parentId)) : [];
+                            // Sort: pinned first (by pinOrder), then rest alphabetically
+                            const pinnedLocs = allLocs.filter(l => l.pinned).sort((a,b) => (a.pinOrder||0)-(b.pinOrder||0));
+                            const unpinnedLocs = allLocs.filter(l => !l.pinned);
+                            const sortedLocs = [...pinnedLocs, ...unpinnedLocs];
+                            const renderTile = (loc, isSub) => {
+                              const isSelected = filterLocation === String(loc.id);
+                              const ac = isSub ? assets.filter(a => a.locationId === loc.id).length : countAssets(loc.id);
+                              const pc = loc.pinColor || null;
+                              const borderColor = isSelected ? '#3b82f6' : pc ? pc+'40' : isSub ? 'rgba(148,163,184,0.1)' : 'rgba(148,163,184,0.15)';
+                              const bgColor = isSelected ? 'rgba(59,130,246,0.15)' : pc ? pc+'15' : isSub ? 'rgba(15,23,42,0.5)' : 'rgba(30,41,59,0.5)';
+                              return <div key={loc.id} style={{ padding:16, borderRadius:12, cursor:'pointer', textAlign:'center', border:'2px solid '+borderColor, background:bgColor, transition:'all 0.2s', position:'relative' }} onClick={() => { setFilterLocation(String(loc.id)); setLocDropdownOpen(false); setSelectedAssets([]); setPinColorPicker(null); }} onMouseEnter={e => { if(!isSelected) { e.currentTarget.style.background=pc?pc+'20':'rgba(59,130,246,0.08)'; e.currentTarget.style.borderColor=pc||'#3b82f6'; } }} onMouseLeave={e => { if(!isSelected) { e.currentTarget.style.background=bgColor; e.currentTarget.style.borderColor=borderColor; } }}>
+                                {isAdminRole && <div style={{ position:'absolute', top:6, right:6, display:'flex', gap:2 }} onClick={e => e.stopPropagation()}>
+                                  {loc.pinned && <button title="Color" onClick={() => setPinColorPicker(pinColorPicker===loc.id?null:loc.id)} style={{ background:'none', border:'none', cursor:'pointer', fontSize:12, padding:'2px 4px' }}>🎨</button>}
+                                  <button title={loc.pinned?'Unpin':'Pin to top'} onClick={() => { if(loc.pinned) { handlePinLocation(loc.id, false, null); } else { setPinColorPicker(loc.id); handlePinLocation(loc.id, true, '#3b82f6'); } }} style={{ background:'none', border:'none', cursor:'pointer', fontSize:12, padding:'2px 4px' }}>{loc.pinned?'📌':'☆'}</button>
+                                </div>}
+                                {pinColorPicker===loc.id && <div style={{ position:'absolute', top:28, right:4, zIndex:10, background:'var(--bg-card-solid)', border:'1px solid var(--border-color)', borderRadius:8, padding:8, display:'flex', gap:4, flexWrap:'wrap', width:140 }} onClick={e => e.stopPropagation()}>
+                                  {pinColors.map(c => <div key={c} onClick={() => { handlePinLocation(loc.id, true, c); setPinColorPicker(null); }} style={{ width:22, height:22, borderRadius:'50%', background:c, cursor:'pointer', border: loc.pinColor===c?'3px solid white':'2px solid transparent' }} />)}
+                                </div>}
+                                {pc && loc.pinned && <div style={{ width:6, height:6, borderRadius:'50%', background:pc, margin:'0 auto 6px' }} />}
+                                {!pc && <div style={{ fontSize:isSub?18:24, marginBottom:6 }}>{isSub?'↳':'📍'}</div>}
+                                <div style={{ fontWeight:isSub?500:600, fontSize:isSub?13:14 }}>{loc.name}</div>
+                                <div style={{ fontSize:isSub?11:12, color:'#64748b', marginTop:4 }}>{ac} asset{ac!==1?'s':''}</div>
                               </div>;
-                            })];
+                            };
+                            return [...sortedLocs.flatMap(p => {
+                              const children = getChildren(p.id).filter(matchesSearch);
+                              return [renderTile(p, false), ...children.map(c => renderTile(c, true))];
+                            }), ...standaloneChildren.map(c => renderTile(c, true))];
                           })()}
                         </div>
                       </div>

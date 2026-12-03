@@ -458,7 +458,11 @@ module.exports = (db) => {
 
   router.put('/locations/:id', auth, canEdit, (req, res) => {
     try {
-      db.updateLocation(parseInt(req.params.id), { name: req.body.name, address: req.body.address, parent_id: req.body.parentId ? parseInt(req.body.parentId) : null });
+      const locUpdate = { name: req.body.name, address: req.body.address, parent_id: req.body.parentId ? parseInt(req.body.parentId) : null };
+      if (req.body.pinned !== undefined) locUpdate.pinned = req.body.pinned ? true : false;
+      if (req.body.pinColor !== undefined) locUpdate.pin_color = req.body.pinColor || null;
+      if (req.body.pinOrder !== undefined) locUpdate.pin_order = parseInt(req.body.pinOrder) || 0;
+      db.updateLocation(parseInt(req.params.id), locUpdate);
       res.json({ message: 'Updated' });
     } catch (e) {
       res.status(500).json({ error: e.message });
