@@ -2213,13 +2213,15 @@ const AssetManager = ({ user, onLogout }) => {
                       const qr = await api('/bot/create-label', { method:'POST', body:JSON.stringify({ ship_to:s, package:pkg }) });
                       if (qr.error) { alert('⚠️ '+(qr.error)); return; }
                       // Show progress bar and poll for result
-                      setLabelProgress({ pct:10, msg:'Sending to bot...', done:false });
+                      setLabelProgress({ pct:5, msg:'Sending to bot...', done:false });
                       let tries = 0;
-                      const steps = ['Sending to bot...','Opening Chrome...','Logging into PirateShip...','Filling address...','Filling package details...','Clicking Get Rates...','Saving draft...'];
+                      const steps = ['Sending to bot...','Opening Chrome...','Navigating to PirateShip...','Filling name & company...','Filling address...','Filling city & state...','Filling phone & email...','Filling package details...','Clicking Get Rates...','Saving draft...'];
                       const poll = setInterval(async () => {
                         tries++;
-                        const pct = Math.min(10 + tries * 6, 90);
-                        const stepMsg = steps[Math.min(Math.floor(tries/2), steps.length-1)];
+                        // Smooth curve: rises fast at first, slows down, never stalls — caps at 95
+                        const pct = Math.min(Math.round(95 * (1 - Math.exp(-tries * 0.08))), 95);
+                        const stepIdx = Math.min(Math.floor(tries * steps.length / 35), steps.length - 1);
+                        const stepMsg = steps[stepIdx];
                         setLabelProgress(prev => prev && !prev.done ? { pct, msg:stepMsg, done:false } : prev);
                         try {
                           const st = await api('/bot/job-status/'+qr.jobId);
@@ -2251,13 +2253,14 @@ const AssetManager = ({ user, onLogout }) => {
                     const pkg = { length:editingAsset.pkgLength, width:editingAsset.pkgWidth, height:editingAsset.pkgHeight, weight_lbs:editingAsset.pkgWeightLbs, weight_oz:editingAsset.pkgWeightOz };
                     const qr = await api('/bot/create-return-label', { method:'POST', body:JSON.stringify({ ship_from:s, package:pkg }) });
                     if (qr.error) { alert('⚠️ '+(qr.error)); return; }
-                    setLabelProgress({ pct:10, msg:'Sending return label to bot...', done:false });
+                    setLabelProgress({ pct:5, msg:'Sending return label to bot...', done:false });
                     let tries = 0;
-                    const steps = ['Sending to bot...','Opening Chrome...','Navigating to PirateShip...','Setting Ship From address...','Filling return Ship To...','Filling package details...','Clicking Get Rates...','Saving draft...'];
+                    const steps = ['Sending to bot...','Opening Chrome...','Navigating to PirateShip...','Setting Ship From address...','Filling client name & company...','Filling client address...','Filling return Ship To...','Filling return address...','Filling package details...','Clicking Get Rates...','Saving draft...'];
                     const poll = setInterval(async () => {
                       tries++;
-                      const pct = Math.min(10 + tries * 5, 90);
-                      const stepMsg = steps[Math.min(Math.floor(tries/2), steps.length-1)];
+                      const pct = Math.min(Math.round(95 * (1 - Math.exp(-tries * 0.06))), 95);
+                      const stepIdx = Math.min(Math.floor(tries * steps.length / 45), steps.length - 1);
+                      const stepMsg = steps[stepIdx];
                       setLabelProgress(prev => prev && !prev.done ? { pct, msg:stepMsg, done:false } : prev);
                       try {
                         const st = await api('/bot/job-status/'+qr.jobId);
