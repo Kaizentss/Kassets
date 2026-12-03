@@ -187,116 +187,77 @@ def create_label_draft(ship_to, package):
         try:
             log.info(f'Creating label draft for: {ship_to.get("name")} in {ship_to.get("city")}, {ship_to.get("state")}')
 
-            # Navigate to ship page
-            driver.get('https://ship.pirateship.com/ship')
-            time.sleep(2)
+            # Navigate directly to single-label form
+            driver.get('https://ship.pirateship.com/ship/single')
+            time.sleep(3)
+            log.info('Navigated to single label form')
 
-            # Click "Create a Single Label"
+            # Wait for the form to load — look for the Name field
+            WebDriverWait(driver, 10).until(
+                EC.presence_of_element_located((By.XPATH, "//label[text()='Name']/following-sibling::input"))
+            )
+            log.info('Form loaded')
+
+            # Fill address fields using label-based selectors (from actual DOM inspection)
+            fill_field_by_label(driver, 'Name', ship_to.get('name', ''))
+            time.sleep(0.3)
+            # Dismiss any autocomplete dropdown by pressing Escape
             try:
-                create_btn = WebDriverWait(driver, 10).until(
-                    EC.element_to_be_clickable((By.XPATH, "//span[contains(text(),'Create a Single Label')] | //a[contains(text(),'Create a Single Label')] | //div[contains(text(),'Create a Single Label')]"))
-                )
-                create_btn.click()
-                time.sleep(2)
-                log.info('Clicked Create a Single Label')
-            except Exception as e:
-                log.warning(f'Could not find Create a Single Label button: {e}')
-                # May already be on the create page — try using Paste Address instead
+                name_field = driver.find_element(By.XPATH, "//label[text()='Name']/following-sibling::input")
+                name_field.send_keys(Keys.ESCAPE)
+            except:
+                pass
+            time.sleep(0.3)
 
-            # Try using Paste Address
+            fill_field_by_label(driver, 'Company (optional)', ship_to.get('company', ''))
+            time.sleep(0.2)
+
+            fill_field_by_label(driver, 'Address', ship_to.get('address', ''))
+            time.sleep(0.3)
+            # Dismiss address autocomplete
             try:
-                paste_link = WebDriverWait(driver, 5).until(
-                    EC.element_to_be_clickable((By.XPATH, "//a[contains(text(),'Paste Address')] | //span[contains(text(),'Paste Address')] | //button[contains(text(),'Paste Address')]"))
-                )
-                paste_link.click()
-                time.sleep(1)
+                addr_field = driver.find_element(By.XPATH, "//label[text()='Address']/following-sibling::input")
+                addr_field.send_keys(Keys.ESCAPE)
+            except:
+                pass
+            time.sleep(0.3)
 
-                # Format address for pasting
-                addr_lines = [ship_to.get('name', '')]
-                if ship_to.get('company'):
-                    addr_lines.append(ship_to['company'])
-                addr_lines.append(ship_to.get('address', ''))
-                if ship_to.get('address2'):
-                    addr_lines.append(ship_to['address2'])
-                addr_lines.append(f"{ship_to.get('city', '')}, {ship_to.get('state', '')} {ship_to.get('zipcode', '')}")
-
-                addr_text = '\n'.join(addr_lines)
-
-                # Find the paste textarea and paste the address
-                paste_box = WebDriverWait(driver, 5).until(
-                    EC.presence_of_element_located((By.XPATH, "//textarea[contains(@placeholder,'Paste')] | //textarea[@name='paste'] | //textarea"))
-                )
-                paste_box.clear()
-                paste_box.send_keys(addr_text)
-                time.sleep(1)
-
-                # Submit / apply the pasted address
-                try:
-                    apply_btn = driver.find_element(By.XPATH, "//button[contains(text(),'Apply')] | //button[contains(text(),'Done')] | //button[contains(text(),'OK')]")
-                    apply_btn.click()
-                    time.sleep(1)
-                except:
-                    paste_box.send_keys(Keys.RETURN)
-                    time.sleep(1)
-
-                log.info('Pasted address via Paste Address feature')
-
-            except Exception as e:
-                log.warning(f'Paste Address not available, trying direct field fill: {e}')
-                # Fall back to filling fields directly
-                try:
-                    fill_field_by_placeholder(driver, 'Name', ship_to.get('name', ''))
-                    fill_field_by_placeholder(driver, 'Company', ship_to.get('company', ''))
-                    fill_field_by_placeholder(driver, 'Address', ship_to.get('address', ''))
-                    fill_field_by_placeholder(driver, 'Apt', ship_to.get('address2', ''))
-                    fill_field_by_placeholder(driver, 'City', ship_to.get('city', ''))
-                    fill_field_by_placeholder(driver, 'State', ship_to.get('state', ''))
-                    fill_field_by_placeholder(driver, 'Zip', ship_to.get('zipcode', ''))
-                except Exception as e2:
-                    log.error(f'Failed to fill address fields: {e2}')
+            fill_field_by_label(driver, 'Apt / Unit / Suite / etc. (optional)', ship_to.get('address2', ''))
+            fill_field_by_label(driver, 'City', ship_to.get('city', ''))
+            fill_field_by_label(driver, 'State', ship_to.get('state', ''))
+            fill_field_by_label(driver, 'Zipcode', ship_to.get('zipcode', ''))
+            log.info('Address fields filled')
 
             # Fill phone if available
             if ship_to.get('phone'):
-                try:
-                    fill_field_by_placeholder(driver, 'Phone', ship_to['phone'])
-                except:
-                    pass
+                fill_field_by_label(driver, 'Phone (optional)', ship_to['phone'])
 
             # Fill email if available
             if ship_to.get('email'):
+                fill_field_by_label(driver, 'Email (optional)', ship_to['email'])
+                time.sleep(0.2)
                 try:
-                    fill_field_by_placeholder(driver, 'Email', ship_to['email'])
+                    email_field = driver.find_element(By.XPATH, "//label[text()='Email (optional)']/following-sibling::input")
+                    email_field.send_keys(Keys.ESCAPE)
                 except:
                     pass
 
             # Fill package dimensions if provided
             if package:
-                time.sleep(1)
-                try:
-                    if package.get('length'):
-                        fill_field_by_placeholder(driver, 'Length', package['length'])
-                    if package.get('width'):
-                        fill_field_by_placeholder(driver, 'Width', package['width'])
-                    if package.get('height'):
-                        fill_field_by_placeholder(driver, 'Height', package['height'])
+                time.sleep(0.5)
+                if package.get('length'):
+                    fill_field_by_label(driver, 'Length', str(package['length']))
+                if package.get('width'):
+                    fill_field_by_label(driver, 'Width', str(package['width']))
+                if package.get('height'):
+                    fill_field_by_label(driver, 'Height', str(package['height']))
+                if package.get('weight_lbs'):
+                    fill_field_by_label(driver, 'Pounds', str(package['weight_lbs']))
+                if package.get('weight_oz'):
+                    fill_field_by_label(driver, 'Ounces', str(package['weight_oz']))
+                log.info(f'Filled package dimensions: {package}')
 
-                    # Weight
-                    total_oz = (int(package.get('weight_lbs', 0)) * 16) + int(package.get('weight_oz', 0))
-                    if total_oz > 0:
-                        # Try pounds field
-                        try:
-                            fill_field_by_placeholder(driver, 'Pounds', package.get('weight_lbs', 0))
-                        except:
-                            pass
-                        try:
-                            fill_field_by_placeholder(driver, 'Ounces', package.get('weight_oz', 0))
-                        except:
-                            pass
-                    log.info(f'Filled package dimensions: {package}')
-                except Exception as e:
-                    log.warning(f'Could not fill package dimensions: {e}')
-
-            log.info('Label draft created successfully — ready for review on PirateShip')
+            log.info('Label draft created successfully - ready for review on PirateShip')
             return {'success': True, 'message': 'Label draft created on PirateShip. Review and finalize it there.'}
 
         except Exception as e:
@@ -304,18 +265,42 @@ def create_label_draft(ship_to, package):
             return {'success': False, 'error': str(e)}
 
 
-def fill_field_by_placeholder(drv, placeholder_text, value):
-    """Find an input by partial placeholder match and fill it."""
+def fill_field_by_label(drv, label_text, value):
+    """Find an input by its associated label text and fill it.
+    PirateShip uses <label>text</label> followed by <input> as siblings."""
     if not value:
         return
-    inputs = drv.find_elements(By.TAG_NAME, 'input')
-    for inp in inputs:
-        ph = inp.get_attribute('placeholder') or ''
-        label_for = inp.get_attribute('name') or ''
-        if placeholder_text.lower() in ph.lower() or placeholder_text.lower() in label_for.lower():
-            safe_clear_and_type(inp, value)
-            return
-    log.warning(f'Could not find field with placeholder containing "{placeholder_text}"')
+    try:
+        # Try exact label match first, then partial
+        field = None
+        try:
+            field = drv.find_element(By.XPATH,
+                f"//label[text()='{label_text}']/following-sibling::input[1]")
+        except:
+            pass
+        if not field:
+            try:
+                field = drv.find_element(By.XPATH,
+                    f"//label[contains(text(),'{label_text}')]/following-sibling::input[1]")
+            except:
+                pass
+        if not field:
+            # Fallback: search all inputs by placeholder or aria-label
+            inputs = drv.find_elements(By.TAG_NAME, 'input')
+            for inp in inputs:
+                ph = inp.get_attribute('placeholder') or ''
+                aria = inp.get_attribute('aria-label') or ''
+                if label_text.lower() in ph.lower() or label_text.lower() in aria.lower():
+                    field = inp
+                    break
+
+        if field and field.is_displayed():
+            safe_clear_and_type(field, str(value))
+            log.info(f'Filled "{label_text}" = {value}')
+        else:
+            log.warning(f'Field "{label_text}" not found or not visible')
+    except Exception as e:
+        log.warning(f'Could not fill "{label_text}": {e}')
 
 
 # ========== FLASK API ==========
