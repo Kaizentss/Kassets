@@ -2153,9 +2153,11 @@ const AssetManager = ({ user, onLogout }) => {
                 {editingAsset._loanStatus === 'ready' && <button type="button" className="btn-primary" style={{ padding:'8px 14px', fontSize:12, background:'linear-gradient(135deg,#ffd700,#d4a000)', color:'#0f172a', fontWeight:600 }} onClick={async () => {
                   const s = editingAsset._loanShipTo;
                   if (!s) { alert('No shipping info received yet.'); return; }
-                  const addr = `${s.name}\n${s.company?s.company+'\n':''}${s.address}\n${s.address2?s.address2+'\n':''}${s.city}, ${s.state} ${s.zipcode}\n${s.country||'United States'}`;
+                  const addr = `${s.name}\n${s.company?s.company+'\n':''}${s.address}\n${s.address2?s.address2+'\n':''}${s.city}, ${s.state} ${s.zipcode}\n${s.country||'United States'}${s.phone?'\n'+s.phone:''}`;
                   try { await navigator.clipboard.writeText(addr); } catch(e) {}
+                  const pkg = editingAsset.pkgLength ? `\n\nPackage: ${editingAsset.pkgLength}x${editingAsset.pkgWidth}x${editingAsset.pkgHeight}" — ${editingAsset.pkgWeightLbs||0} lbs ${editingAsset.pkgWeightOz||0} oz` : '';
                   window.open('https://ship.pirateship.com/ship', '_blank');
+                  alert('Address copied to clipboard! ✅\n\nOn PirateShip:\n1. Click "Create a Single Label"\n2. Click "Paste Address" (or Ctrl+V)\n3. Address will auto-fill' + pkg);
                 }}>🏴‍☠️ Create Label</button>}
               </div>
             </div>}
