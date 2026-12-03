@@ -364,11 +364,17 @@ def check_auth():
 
 @app.route('/health', methods=['GET'])
 def health():
-    # Bot is ready as long as Flask is running — Chrome is opened fresh per label
+    browser_ok = False
+    try:
+        if label_driver:
+            label_driver.current_url
+            browser_ok = True
+    except:
+        pass
     return jsonify({
-        'status': 'ready',
-        'browser': True,
-        'ready': True,
+        'status': 'ready' if browser_ok else 'running',
+        'browser': browser_ok,
+        'ready': browser_ok,
         'version': BOT_VERSION
     })
 
@@ -457,11 +463,40 @@ if __name__ == '__main__':
  =============================================
    Kassets PirateShip Label Bot v{BOT_VERSION}
  =============================================
-   Chrome opens fresh for each label request.
-   Labels are saved as DRAFTS for review.
+   Opening Chrome and logging into PirateShip...
    Keep this running - Kassets sends labels.
+   Labels are saved as DRAFTS for review.
  =============================================
     """)
+
+    # Open Chrome and navigate to PirateShip on startup
+    try:
+        drv = get_or_create_browser()
+        drv.get('https://ship.pirateship.com/ship')
+        log.info('Chrome opened — navigating to PirateShip...')
+        time.sleep(3)
+
+        # Check if login is needed
+        try:
+            drv.find_element(By.CSS_SELECTOR, 'input[type="password"]')
+            log.info('Login page detected — log in manually in the Chrome window')
+            log.info('Chrome will stay open. Once logged in, the bot is ready.')
+        except:
+            log.info('Already logged into PirateShip — ready for labels!')
+
+        # Dismiss cookie banner
+        try:
+            cookie_btns = drv.find_elements(By.XPATH,
+                "//button[contains(text(),'Reject')] | //button[contains(text(),'Close Cookie')] | //button[contains(text(),'Accept')]")
+            for btn in cookie_btns:
+                if btn.is_displayed():
+                    btn.click()
+                    break
+        except:
+            pass
+    except Exception as e:
+        log.warning(f'Could not open Chrome on startup: {e}')
+        log.info('Chrome will open on first Create Label request instead.')
 
     port = config.get('bot_port', 5555)
     start_heartbeat()
