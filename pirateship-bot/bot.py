@@ -25,14 +25,11 @@ import threading
 import logging
 from flask import Flask, request, jsonify
 from flask_cors import CORS
-from selenium import webdriver
+import undetected_chromedriver as uc
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
-from selenium.webdriver.chrome.service import Service
-from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
-from webdriver_manager.chrome import ChromeDriverManager
 
 # ========== CONFIG ==========
 CONFIG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'config.json')
@@ -100,49 +97,48 @@ def get_or_create_browser():
             except:
                 pass
 
-    options = Options()
+    options = uc.ChromeOptions()
     options.add_argument(f'--user-data-dir={PROFILE_DIR}')
     options.add_argument('--no-first-run')
     options.add_argument('--no-default-browser-check')
-    options.add_argument('--no-sandbox')
-    options.add_argument('--disable-dev-shm-usage')
-    options.add_argument('--disable-gpu')
-    options.add_argument('--disable-extensions')
-    options.add_argument('--disable-blink-features=AutomationControlled')
-    options.add_argument('--disable-infobars')
-    options.add_argument('--window-size=1400,900')
-    options.add_experimental_option('excludeSwitches', ['enable-automation', 'enable-logging'])
-    options.add_experimental_option('useAutomationExtension', False)
 
-    service = Service(ChromeDriverManager().install())
-    label_driver = webdriver.Chrome(service=service, options=options)
+    label_driver = uc.Chrome(options=options, use_subprocess=True)
     label_driver.set_window_size(1400, 900)
-    # Hide webdriver flag from Cloudflare detection
-    label_driver.execute_cdp_cmd('Page.addScriptToEvaluateOnNewDocument', {
-        'source': '''
-            Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
-            Object.defineProperty(navigator, 'plugins', { get: () => [1, 2, 3, 4, 5] });
-            window.chrome = { runtime: {} };
-        '''
-    })
-    log.info('Chrome opened with persistent profile (stealth mode)')
+    log.info('Chrome opened with persistent profile (undetected-chromedriver)')
     return label_driver
 
 
 def safe_clear_and_type(element, text):
-    """Clear a field and type new text in a human-like way."""
+    """Clear a field and type new text in a human-like way with varied speed."""
     import random
     element.click()
-    time.sleep(random.uniform(0.1, 0.3))
+    time.sleep(random.uniform(0.15, 0.4))
     element.send_keys(Keys.CONTROL + 'a')
     time.sleep(random.uniform(0.05, 0.15))
     element.send_keys(Keys.DELETE)
+    time.sleep(random.uniform(0.15, 0.4))
+    text = str(text)
+    # Short values (zip, state) — type faster like you know them
+    if len(text) <= 5:
+        for char in text:
+            element.send_keys(char)
+            time.sleep(random.uniform(0.02, 0.06))
+    # Medium values — normal pace
+    elif len(text) <= 15:
+        for char in text:
+            element.send_keys(char)
+            time.sleep(random.uniform(0.04, 0.10))
+    # Long values (address, name) — slower with occasional micro-pauses
+    else:
+        for i, char in enumerate(text):
+            element.send_keys(char)
+            if char == ' ':
+                time.sleep(random.uniform(0.08, 0.20))  # Slight pause after spaces
+            elif random.random() < 0.1:
+                time.sleep(random.uniform(0.15, 0.30))  # Occasional thinking pause
+            else:
+                time.sleep(random.uniform(0.03, 0.09))
     time.sleep(random.uniform(0.1, 0.3))
-    # Type each character with a small random delay
-    for char in str(text):
-        element.send_keys(char)
-        time.sleep(random.uniform(0.03, 0.12))
-    time.sleep(random.uniform(0.1, 0.2))
 
 
 def create_label_draft(ship_to, package):

@@ -1080,6 +1080,7 @@ const AssetManager = ({ user, onLogout }) => {
   const [botSecret, setBotSecret] = useState('');
   const [botStatus, setBotStatus] = useState('unknown'); // 'ready', 'online', 'offline', 'unknown'
   const [botVersion, setBotVersion] = useState(null);
+  const [labelProgress, setLabelProgress] = useState(null); // null | { pct, msg, done, success, error }
   const checkBotStatus = async (url) => {
     if (!url) { setBotStatus('unknown'); return; }
     try {
@@ -2200,22 +2201,26 @@ const AssetManager = ({ user, onLogout }) => {
                       // Send through server — works from any device/browser
                       const qr = await api('/bot/create-label', { method:'POST', body:JSON.stringify({ ship_to:s, package:pkg }) });
                       if (qr.error) { alert('⚠️ '+(qr.error)); return; }
-                      // Poll for result (bot picks up job via heartbeat)
-                      alert('⏳ Label request sent to bot. The bot is filling out the form on PirateShip...');
+                      // Show progress bar and poll for result
+                      setLabelProgress({ pct:10, msg:'Sending to bot...', done:false });
                       let tries = 0;
+                      const steps = ['Sending to bot...','Opening Chrome...','Logging into PirateShip...','Filling address...','Filling package details...','Clicking Get Rates...','Saving draft...'];
                       const poll = setInterval(async () => {
                         tries++;
+                        const pct = Math.min(10 + tries * 6, 90);
+                        const stepMsg = steps[Math.min(Math.floor(tries/2), steps.length-1)];
+                        setLabelProgress(prev => prev && !prev.done ? { pct, msg:stepMsg, done:false } : prev);
                         try {
                           const st = await api('/bot/job-status/'+qr.jobId);
                           if (st.done) {
                             clearInterval(poll);
-                            if (st.success) alert('✅ Label draft created on PirateShip!\n\nOpen PirateShip to review and finalize.');
-                            else alert('⚠️ '+(st.error||'Bot could not create the label.'));
-                          } else if (tries > 30) {
+                            if (st.success) setLabelProgress({ pct:100, msg:'✅ Label created!', done:true, success:true });
+                            else setLabelProgress({ pct:100, msg:'⚠️ '+(st.error||'Failed'), done:true, success:false, error:st.error });
+                          } else if (tries > 40) {
                             clearInterval(poll);
-                            alert('⏰ Bot is taking too long. Check if the bot is running and try again.');
+                            setLabelProgress({ pct:100, msg:'⏰ Timed out', done:true, success:false, error:'Bot took too long. Check if the bot is running.' });
                           }
-                        } catch(pe) { if (tries > 30) clearInterval(poll); }
+                        } catch(pe) { if (tries > 40) clearInterval(poll); }
                       }, 3000);
                     } catch(e) {
                       alert('⚠️ '+(e.message||'Could not send label request. Make sure the bot is running.'));
@@ -2229,6 +2234,16 @@ const AssetManager = ({ user, onLogout }) => {
                   }
                 }}>🏴‍☠️ Create Label</button>}
               </div>
+              {labelProgress && <div style={{ marginTop:8, padding:'10px 12px', background:'rgba(100,116,139,0.1)', borderRadius:10, border:'1px solid rgba(100,116,139,0.2)' }}>
+                <div style={{ display:'flex', justifyContent:'space-between', marginBottom:6, fontSize:12 }}>
+                  <span style={{ color: labelProgress.done ? (labelProgress.success ? '#4ade80' : '#f87171') : '#fbbf24' }}>{labelProgress.msg}</span>
+                  <span style={{ color:'#64748b' }}>{labelProgress.pct}%</span>
+                </div>
+                <div style={{ height:6, background:'#1e293b', borderRadius:3, overflow:'hidden' }}>
+                  <div style={{ height:'100%', width:labelProgress.pct+'%', background: labelProgress.done ? (labelProgress.success ? '#4ade80' : '#f87171') : 'linear-gradient(90deg,#ffd700,#d4a000)', borderRadius:3, transition:'width 0.5s ease' }} />
+                </div>
+                {labelProgress.done && <button type="button" onClick={() => setLabelProgress(null)} style={{ marginTop:6, background:'none', border:'none', color:'#64748b', cursor:'pointer', fontSize:11 }}>Dismiss</button>}
+              </div>}
             </div>}
             {/* Photos */}
             <div style={{ marginBottom:16 }}>
