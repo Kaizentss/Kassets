@@ -258,6 +258,8 @@ CORS(app)
 @app.before_request
 def check_auth():
     """Verify the bot secret on every request."""
+    if request.method == 'OPTIONS':
+        return  # Allow CORS preflight
     if request.path == '/health':
         return  # Health check doesn't need auth
     secret = request.headers.get('X-Bot-Secret') or request.args.get('secret')
