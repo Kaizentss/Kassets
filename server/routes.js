@@ -463,26 +463,72 @@ module.exports = (db) => {
   });
 
   // ========== SETTINGS (company-scoped) ==========
-  // ========== BOT HEARTBEAT ==========
-  // The bot sends heartbeats TO the server (bot is on a LAN, server is in the cloud)
-  const botHeartbeats = {}; // companyId -> { lastSeen: timestamp }
+  // ========== BOT HEARTBEAT + JOB QUEUE ==========
+  const botHeartbeats = {}; // companyId -> { lastSeen, browser, version }
+  const botJobs = {};       // companyId -> { id, ship_to, package, status, result, created }
+  const botJobResults = {}; // jobId -> { success, message/error }
 
+  // Bot heartbeat — also delivers pending jobs
   router.post('/bot/heartbeat', (req, res) => {
-    // No auth middleware — bot authenticates with its secret
     const secret = req.body && req.body.secret;
     if (!secret) return res.status(400).json({ error: 'Missing secret' });
-    // Find which company this secret belongs to
     const companies = db.getCompanies();
-    let matched = false;
+    let matchedCompanyId = null;
     for (const c of companies) {
       const settings = db.getSettings(c.id);
       if (settings.bot_secret && settings.bot_secret === secret) {
         botHeartbeats[c.id] = { lastSeen: Date.now(), browser: req.body.browser !== false, version: req.body.version || null };
-        matched = true;
+        matchedCompanyId = c.id;
       }
     }
-    if (!matched) return res.status(401).json({ error: 'Invalid secret' });
+    if (!matchedCompanyId) return res.status(401).json({ error: 'Invalid secret' });
+
+    // Check for pending job and deliver it
+    const job = botJobs[matchedCompanyId];
+    if (job && job.status === 'pending') {
+      job.status = 'processing';
+      return res.json({ ok: true, job: { id: job.id, ship_to: job.ship_to, package: job.package } });
+    }
+
+    // Bot reporting a job result
+    if (req.body.job_result) {
+      const jr = req.body.job_result;
+      botJobResults[jr.id] = { success: jr.success, message: jr.message, error: jr.error };
+      if (botJobs[matchedCompanyId] && botJobs[matchedCompanyId].id === jr.id) {
+        botJobs[matchedCompanyId].status = 'done';
+      }
+    }
+
     res.json({ ok: true });
+  });
+
+  // Frontend submits a label job (goes through server, not direct to bot)
+  router.post('/bot/create-label', auth, canEdit, (req, res) => {
+    const companyId = getCompanyId(req);
+    if (!companyId) return res.status(400).json({ error: 'Company context required' });
+    const hb = botHeartbeats[companyId];
+    if (!hb || Date.now() - hb.lastSeen > 60000) {
+      return res.status(503).json({ error: 'Bot is offline. Start the bot and try again.' });
+    }
+    const jobId = 'job_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
+    botJobs[companyId] = {
+      id: jobId,
+      ship_to: req.body.ship_to,
+      package: req.body.package,
+      status: 'pending',
+      created: Date.now()
+    };
+    res.json({ queued: true, jobId });
+  });
+
+  // Frontend polls for job result
+  router.get('/bot/job-status/:jobId', auth, (req, res) => {
+    const result = botJobResults[req.params.jobId];
+    if (result) {
+      delete botJobResults[req.params.jobId]; // Clean up
+      return res.json({ done: true, ...result });
+    }
+    res.json({ done: false });
   });
 
   router.get('/bot/health', auth, (req, res) => {

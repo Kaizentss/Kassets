@@ -445,9 +445,22 @@ def start_heartbeat():
                 if kassets_url and bot_secret:
                     import urllib.request
                     import urllib.error
+                    # Check browser status
+                    browser_alive = False
+                    try:
+                        if label_driver:
+                            label_driver.current_url
+                            browser_alive = True
+                    except:
+                        pass
+                    hb_data = {'secret': bot_secret, 'browser': browser_alive, 'version': BOT_VERSION}
+                    # Include job result if we have one
+                    if hasattr(start_heartbeat, '_job_result') and start_heartbeat._job_result:
+                        hb_data['job_result'] = start_heartbeat._job_result
+                        start_heartbeat._job_result = None
                     req = urllib.request.Request(
                         f'{kassets_url}/api/bot/heartbeat',
-                        data=json.dumps({'secret': bot_secret, 'browser': True, 'version': BOT_VERSION}).encode('utf-8'),
+                        data=json.dumps(hb_data).encode('utf-8'),
                         headers={
                             'Content-Type': 'application/json',
                             'User-Agent': 'KassetsBot/1.0'
@@ -455,9 +468,26 @@ def start_heartbeat():
                         method='POST'
                     )
                     try:
-                        resp = urllib.request.urlopen(req, timeout=5)
+                        resp = urllib.request.urlopen(req, timeout=10)
                         if resp.status == 200:
-                            log.info('Heartbeat OK')
+                            resp_data = json.loads(resp.read().decode('utf-8'))
+                            # Check for pending job from server
+                            if resp_data.get('job'):
+                                job = resp_data['job']
+                                log.info(f'Received label job {job["id"]} from server')
+                                # Process the job in a separate thread
+                                def process_job(j):
+                                    result = create_label_draft(j['ship_to'], j.get('package', {}))
+                                    start_heartbeat._job_result = {
+                                        'id': j['id'],
+                                        'success': result.get('success', False),
+                                        'message': result.get('message', ''),
+                                        'error': result.get('error', '')
+                                    }
+                                    log.info(f'Job {j["id"]} done: {"success" if result.get("success") else "failed"}')
+                                threading.Thread(target=process_job, args=(job,), daemon=True).start()
+                            else:
+                                log.info('Heartbeat OK')
                         else:
                             log.warning(f'Heartbeat response: {resp.status}')
                     except urllib.error.HTTPError as he:
@@ -469,7 +499,7 @@ def start_heartbeat():
                     log.debug('No kassets_url or bot_secret configured - skipping heartbeat')
             except Exception as e:
                 log.warning(f'Heartbeat error: {e}')
-            time.sleep(30)
+            time.sleep(5)  # Poll every 5s so label jobs are picked up fast
 
     t = threading.Thread(target=heartbeat_loop, daemon=True)
     t.start()
