@@ -734,6 +734,44 @@ module.exports = {
     }
   },
 
+  // ========== LOAN REQUESTS ==========
+  createLoanRequest: (assetId, companyId, requestedBy) => {
+    const cData = loadCompanyData(companyId);
+    if (!cData.loan_requests) cData.loan_requests = [];
+    const token = Math.random().toString(36).substring(2, 10).toUpperCase() + Date.now().toString(36).toUpperCase();
+    const req = { id: nextGlobalId('loan_requests'), asset_id: assetId, company_id: companyId, token, requested_by: requestedBy, status: 'pending', created_at: new Date().toISOString(), ship_to: null };
+    cData.loan_requests.push(req);
+    saveCompanyData(companyId);
+    return req;
+  },
+  getLoanRequest: (token) => {
+    for (const company of platform.companies) {
+      const cData = loadCompanyData(company.id);
+      if (!cData.loan_requests) continue;
+      const req = cData.loan_requests.find(r => r.token === token);
+      if (req) return req;
+    }
+    return null;
+  },
+  getLoanRequestsForAsset: (assetId, companyId) => {
+    const cData = loadCompanyData(companyId);
+    if (!cData.loan_requests) return [];
+    return cData.loan_requests.filter(r => r.asset_id === assetId).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  },
+  updateLoanRequest: (token, data) => {
+    for (const company of platform.companies) {
+      const cData = loadCompanyData(company.id);
+      if (!cData.loan_requests) continue;
+      const idx = cData.loan_requests.findIndex(r => r.token === token);
+      if (idx !== -1) {
+        cData.loan_requests[idx] = { ...cData.loan_requests[idx], ...data };
+        saveCompanyData(company.id);
+        return cData.loan_requests[idx];
+      }
+    }
+    return null;
+  },
+
   // ========== QR CODES ==========
   generateQrCodes: (companyId, count) => {
     const cData = loadCompanyData(companyId);

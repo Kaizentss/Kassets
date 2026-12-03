@@ -36,6 +36,85 @@ app.get('/manifest.json', (req, res) => {
   });
 });
 
+// Public loan request form
+app.get('/loan/:token', (req, res) => {
+  const loanReq = db.getLoanRequest(req.params.token);
+  if (!loanReq) {
+    return res.status(404).send(`<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Not Found</title><style>body{font-family:-apple-system,sans-serif;background:#0f172a;color:#e2e8f0;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}div{text-align:center;padding:40px}h1{color:#ffd700}</style></head><body><div><h1>\u{1FA99} Kassets</h1><p style="color:#94a3b8">This loan request link is invalid or has expired.</p></div></body></html>`);
+  }
+  const asset = db.getAsset(loanReq.asset_id);
+  const esc = (s) => (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const filled = loanReq.ship_to;
+  res.send(`<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shipping Info — Kassets</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='48' fill='%23ffd700' stroke='%23d4a000' stroke-width='4'/%3E%3Ctext x='50' y='68' text-anchor='middle' font-size='52' font-weight='bold' fill='%23a07800' font-family='sans-serif'%3EK%3C/text%3E%3C/svg%3E" />
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0f172a;color:#e2e8f0;min-height:100vh;padding:20px}
+.card{background:rgba(30,41,59,0.8);border:1px solid rgba(148,163,184,0.15);border-radius:20px;max-width:500px;margin:0 auto;overflow:hidden}
+.header{background:linear-gradient(135deg,#1e293b,#0f172a);padding:24px;text-align:center;border-bottom:1px solid rgba(148,163,184,0.1)}
+.header h1{color:#ffd700;font-size:14px;letter-spacing:2px;text-transform:uppercase;margin-bottom:4px}
+.body{padding:24px}
+.field{margin-bottom:16px}
+.field label{display:block;margin-bottom:6px;font-size:13px;color:#94a3b8}
+.field input,.field select{width:100%;padding:12px;background:rgba(15,23,42,0.8);border:1px solid rgba(148,163,184,0.2);border-radius:10px;color:#e2e8f0;font-size:15px;outline:none}
+.field input:focus{border-color:#ffd700}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.submit-btn{width:100%;padding:14px;background:linear-gradient(135deg,#ffd700,#d4a000);color:#0f172a;border:none;border-radius:12px;font-size:16px;font-weight:700;cursor:pointer;margin-top:8px}
+.submit-btn:disabled{opacity:0.5}
+.success{text-align:center;padding:40px 24px;color:#4ade80}
+.footer{padding:16px 24px;text-align:center;font-size:11px;color:#475569;border-top:1px solid rgba(148,163,184,0.08)}
+</style></head><body>
+<div class="card">
+  <div class="header"><h1>\u{1FA99} Kassets</h1><p style="font-size:11px;color:#64748b">Equipment Loan — Shipping Information</p></div>
+  ${loanReq.status === 'ready' ? `<div class="success"><p style="font-size:48px;margin-bottom:16px">✅</p><h2>Information Received</h2><p style="color:#94a3b8;margin-top:8px">Your shipping details have been submitted. We'll ship your equipment soon!</p></div>` : `
+  <div class="body">
+    <p style="margin-bottom:20px;color:#94a3b8;font-size:14px">Please provide your shipping address for: <strong style="color:#e2e8f0">${esc(asset?.name || 'Equipment')}</strong></p>
+    <form id="loan-form" onsubmit="submitForm(event)">
+      <div class="row">
+        <div class="field"><label>Email (optional)</label><input name="email" type="email" placeholder="email@example.com" /></div>
+        <div class="field"><label>Phone (optional)</label><input name="phone" type="tel" placeholder="(555) 123-4567" /></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>Name *</label><input name="name" required placeholder="Full Name" /></div>
+        <div class="field"><label>Company (optional)</label><input name="company" placeholder="Company Name" /></div>
+      </div>
+      <div class="field"><label>Address *</label><input name="address" required placeholder="Street Address" /></div>
+      <div class="field"><label>Apt / Unit / Suite (optional)</label><input name="address2" placeholder="Apt, Suite, Unit, etc." /></div>
+      <div class="row3">
+        <div class="field"><label>City *</label><input name="city" required placeholder="City" /></div>
+        <div class="field"><label>State *</label><input name="state" required placeholder="State" /></div>
+        <div class="field"><label>ZIP *</label><input name="zipcode" required placeholder="ZIP Code" /></div>
+      </div>
+      <div class="field"><label>Country</label><select name="country"><option value="United States">United States</option><option value="Canada">Canada</option></select></div>
+      <button type="submit" class="submit-btn" id="submit-btn">Send Shipping Info</button>
+      <p id="error-msg" style="color:#f87171;margin-top:12px;text-align:center;display:none"></p>
+    </form>
+  </div>`}
+  <div class="footer">Managed by Kassets — kassets.app</div>
+</div>
+<script>
+async function submitForm(e){
+  e.preventDefault();
+  var btn=document.getElementById('submit-btn');
+  btn.disabled=true;btn.textContent='Sending...';
+  var fd=new FormData(e.target);
+  var data={};fd.forEach(function(v,k){data[k]=v;});
+  try{
+    var r=await fetch('/api/public/loan-request/${loanReq.token}',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+    var d=await r.json();
+    if(!r.ok){throw new Error(d.error||'Failed');}
+    document.querySelector('.body').innerHTML='<div class="success"><p style="font-size:48px;margin-bottom:16px">✅</p><h2>Information Sent!</h2><p style="color:#94a3b8;margin-top:8px">Your shipping details have been submitted. We\\'ll ship your equipment soon!</p></div>';
+  }catch(err){
+    var em=document.getElementById('error-msg');em.textContent=err.message;em.style.display='block';
+    btn.disabled=false;btn.textContent='Send Shipping Info';
+  }
+}
+</script>
+</body></html>`);
+});
+
 // Public QR code asset page (with optional PIN gate)
 app.get('/qr/:code', (req, res) => {
   const asset = db.getAssetByQrCode(req.params.code);

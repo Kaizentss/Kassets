@@ -634,7 +634,7 @@ module.exports = (db) => {
 
   router.put('/assets/:id', auth, canEdit, (req, res) => {
     try {
-      const { name, category, serialNumber, partNumber, description, purchaseDate, purchaseCost, currentValue, quantity, depreciationRate, locationId, qrCode, qrPublic, linkedAssetIds, outboundTracking, returnTracking } = req.body;
+      const { name, category, serialNumber, partNumber, description, purchaseDate, purchaseCost, currentValue, quantity, depreciationRate, locationId, qrCode, qrPublic, linkedAssetIds, outboundTracking, returnTracking, pkgLength, pkgWidth, pkgHeight, pkgWeightLbs, pkgWeightOz } = req.body;
       const assetId = parseInt(req.params.id);
       const existing = db.getAsset(assetId);
 
@@ -690,7 +690,12 @@ module.exports = (db) => {
         linked_asset_ids: Array.isArray(linkedAssetIds) ? linkedAssetIds.map(Number).filter(n => n && n !== assetId) : undefined,
         outbound_tracking: finalOutbound,
         return_tracking: finalReturn,
-        return_status: movingAway ? '' : (finalReturn && finalReturn.trim() ? (existing.return_status || 'pending') : undefined)
+        return_status: movingAway ? '' : (finalReturn && finalReturn.trim() ? (existing.return_status || 'pending') : undefined),
+        pkg_length: pkgLength !== undefined ? sanitizeNum(pkgLength) : undefined,
+        pkg_width: pkgWidth !== undefined ? sanitizeNum(pkgWidth) : undefined,
+        pkg_height: pkgHeight !== undefined ? sanitizeNum(pkgHeight) : undefined,
+        pkg_weight_lbs: pkgWeightLbs !== undefined ? sanitizeNum(pkgWeightLbs) : undefined,
+        pkg_weight_oz: pkgWeightOz !== undefined ? sanitizeNum(pkgWeightOz) : undefined
       });
 
       // Auto-log notes
@@ -989,6 +994,52 @@ module.exports = (db) => {
   });
 
   // ========== IMPORT LEGACY DATABASE (Super Admin only) ==========
+  // ========== LOAN REQUESTS ==========
+  router.post('/assets/:id/loan-request', auth, canEdit, (req, res) => {
+    try {
+      const assetId = parseInt(req.params.id);
+      const companyId = getCompanyId(req);
+      if (!companyId) return res.status(400).json({ error: 'Company context required' });
+      const asset = db.getAsset(assetId);
+      if (!asset) return res.status(404).json({ error: 'Asset not found' });
+      const userName = req.user.displayName || req.user.username;
+      const loanReq = db.createLoanRequest(assetId, companyId, userName);
+      db.addNote(assetId, `📋 LOAN REQUEST: Link created by ${userName} — awaiting shipping info`, userName);
+      res.json(loanReq);
+    } catch (e) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+
+  router.get('/assets/:id/loan-requests', auth, (req, res) => {
+    const companyId = getCompanyId(req);
+    if (!companyId) return res.json([]);
+    res.json(db.getLoanRequestsForAsset(parseInt(req.params.id), companyId));
+  });
+
+  // Public loan request form — no auth
+  router.get('/public/loan-request/:token', (req, res) => {
+    const loanReq = db.getLoanRequest(req.params.token);
+    if (!loanReq) return res.status(404).json({ error: 'Request not found or expired' });
+    const asset = db.getAsset(loanReq.asset_id);
+    res.json({ token: loanReq.token, status: loanReq.status, assetName: asset?.name || 'Equipment', shipTo: loanReq.ship_to });
+  });
+
+  router.post('/public/loan-request/:token', (req, res) => {
+    try {
+      const loanReq = db.getLoanRequest(req.params.token);
+      if (!loanReq) return res.status(404).json({ error: 'Request not found' });
+      const { name, email, phone, company, address, address2, city, state, zipcode, country } = req.body;
+      if (!name || !address || !city || !state || !zipcode) return res.status(400).json({ error: 'Name, address, city, state, and ZIP are required' });
+      const shipTo = { name: sanitizeStr(name, 200), email: sanitizeStr(email || '', 200), phone: sanitizeStr(phone || '', 30), company: sanitizeStr(company || '', 200), address: sanitizeStr(address, 300), address2: sanitizeStr(address2 || '', 200), city: sanitizeStr(city, 100), state: sanitizeStr(state, 50), zipcode: sanitizeStr(zipcode, 20), country: sanitizeStr(country || 'United States', 100) };
+      db.updateLoanRequest(req.params.token, { ship_to: shipTo, status: 'ready', filled_at: new Date().toISOString() });
+      db.addNote(loanReq.asset_id, `✅ LOAN INFO RECEIVED: ${shipTo.name}${shipTo.company ? ' ('+shipTo.company+')' : ''}, ${shipTo.city}, ${shipTo.state} ${shipTo.zipcode}`, 'System');
+      res.json({ message: 'Shipping information saved!' });
+    } catch (e) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+
   // ========== QR CODES ==========
   // Generate unique QR codes (returns array of unique IDs)
   router.post('/qr/generate', auth, isAdmin, (req, res) => {

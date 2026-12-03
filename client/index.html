@@ -1042,7 +1042,7 @@ const AssetManager = ({ user, onLogout }) => {
   const [visibleCount, setVisibleCount] = useState(50);
 
   // Map server asset to frontend format
-  const mapAsset = (x) => ({ id:x.id, name:x.name, category:x.category, serialNumber:x.serial_number||x.serialNumber||'', partNumber:x.part_number||x.partNumber||'', description:x.description||'', purchaseDate:x.purchase_date||x.purchaseDate||'', purchaseCost:parseFloat(x.purchase_cost??x.purchaseCost)|| 0, currentValue:parseFloat(x.current_value??x.currentValue)||0, quantity:parseInt(x.quantity)>=0?parseInt(x.quantity):1, depreciationRate:parseFloat(x.depreciation_rate??x.depreciationRate)||10, locationId:x.location_id!=null?parseInt(x.location_id):(x.locationId!=null?parseInt(x.locationId):null), photos:x.photos||[], thumbnailPhotoId:x.thumbnailPhotoId??null, notes:x.notes||[], qrCode:x.qr_code||x.qrCode||'', qrPublic:x.qr_public||x.qrPublic||false, linkedAssetIds:x.linked_asset_ids||x.linkedAssetIds||[], outboundTracking:x.outbound_tracking||x.outboundTracking||'', returnTracking:x.return_tracking||x.returnTracking||'', returnStatus:x.return_status||x.returnStatus||'' });
+  const mapAsset = (x) => ({ id:x.id, name:x.name, category:x.category, serialNumber:x.serial_number||x.serialNumber||'', partNumber:x.part_number||x.partNumber||'', description:x.description||'', purchaseDate:x.purchase_date||x.purchaseDate||'', purchaseCost:parseFloat(x.purchase_cost??x.purchaseCost)|| 0, currentValue:parseFloat(x.current_value??x.currentValue)||0, quantity:parseInt(x.quantity)>=0?parseInt(x.quantity):1, depreciationRate:parseFloat(x.depreciation_rate??x.depreciationRate)||10, locationId:x.location_id!=null?parseInt(x.location_id):(x.locationId!=null?parseInt(x.locationId):null), photos:x.photos||[], thumbnailPhotoId:x.thumbnailPhotoId??null, notes:x.notes||[], qrCode:x.qr_code||x.qrCode||'', qrPublic:x.qr_public||x.qrPublic||false, linkedAssetIds:x.linked_asset_ids||x.linkedAssetIds||[], outboundTracking:x.outbound_tracking||x.outboundTracking||'', returnTracking:x.return_tracking||x.returnTracking||'', returnStatus:x.return_status||x.returnStatus||'', pkgLength:x.pkg_length||x.pkgLength||'', pkgWidth:x.pkg_width||x.pkgWidth||'', pkgHeight:x.pkg_height||x.pkgHeight||'', pkgWeightLbs:x.pkg_weight_lbs||x.pkgWeightLbs||'', pkgWeightOz:x.pkg_weight_oz||x.pkgWeightOz||'' });
   const detectCarrier = (num) => { if(!num) return null; const n=num.replace(/\s/g,''); if(/^1Z/i.test(n)) return 'UPS'; if(/^\d{20,22}$/.test(n)||/^(94|93|92|94|95)\d{18,}/.test(n)) return 'USPS'; if(/^\d{12,15}$/.test(n)||/^\d{20,22}$/.test(n)) return 'FedEx'; if(/^1Z/i.test(n)) return 'UPS'; return 'UPS'; };
   const trackingUrl = (num) => { if(!num) return '#'; const n=num.replace(/\s/g,''); const c=detectCarrier(n); if(c==='USPS') return 'https://tools.usps.com/go/TrackConfirmAction?tLabels='+n; if(c==='FedEx') return 'https://www.fedex.com/fedextrack/?trknbr='+n; return 'https://www.ups.com/track?tracknum='+encodeURIComponent(n); };
   const [newAsset, setNewAsset] = useState({ name:'', category:'', purchaseDate:'', purchaseCost:0, currentValue:0, quantity:1, locationId:'', description:'', serialNumber:'', partNumber:'', depreciationRate:10, photos:[], qrCode:'' });
@@ -1195,7 +1195,7 @@ const AssetManager = ({ user, onLogout }) => {
         const od=parseInt(orig.quantity), nd=parseInt(editingAsset.quantity), df=nd-od;
         qtyNotes.push(df<0?`📦 QTY DEDUCTED: ${Math.abs(df)} removed (${od}→${nd}) by ${un} on ${ts}`:`📦 QTY ADDED: ${df} added (${od}→${nd}) by ${un} on ${ts}`);
       }
-      const result = await api('/assets/'+editingAsset.id, { method:'PUT', body:JSON.stringify({ name:editingAsset.name, category:editingAsset.category, serialNumber:editingAsset.serialNumber, partNumber:editingAsset.partNumber, description:editingAsset.description, purchaseDate:editingAsset.purchaseDate, purchaseCost:editingAsset.purchaseCost, currentValue:editingAsset.currentValue, quantity:editingAsset.quantity, depreciationRate:editingAsset.depreciationRate, locationId:editingAsset.locationId, qrCode:editingAsset.qrCode, qrPublic:editingAsset.qrPublic, linkedAssetIds:editingAsset.linkedAssetIds||[], outboundTracking:editingAsset.outboundTracking||'', returnTracking:editingAsset.returnTracking||'' }) });
+      const result = await api('/assets/'+editingAsset.id, { method:'PUT', body:JSON.stringify({ name:editingAsset.name, category:editingAsset.category, serialNumber:editingAsset.serialNumber, partNumber:editingAsset.partNumber, description:editingAsset.description, purchaseDate:editingAsset.purchaseDate, purchaseCost:editingAsset.purchaseCost, currentValue:editingAsset.currentValue, quantity:editingAsset.quantity, depreciationRate:editingAsset.depreciationRate, locationId:editingAsset.locationId, qrCode:editingAsset.qrCode, qrPublic:editingAsset.qrPublic, linkedAssetIds:editingAsset.linkedAssetIds||[], outboundTracking:editingAsset.outboundTracking||'', returnTracking:editingAsset.returnTracking||'', pkgLength:editingAsset.pkgLength||'', pkgWidth:editingAsset.pkgWidth||'', pkgHeight:editingAsset.pkgHeight||'', pkgWeightLbs:editingAsset.pkgWeightLbs||'', pkgWeightOz:editingAsset.pkgWeightOz||'' }) });
       const addedNotes = [];
       for (const n of qtyNotes) { const nn = await api('/assets/'+editingAsset.id+'/notes', { method:'POST', body:JSON.stringify({text:n}) }); addedNotes.push(nn); }
       const updatedAsset = {
@@ -2116,6 +2116,46 @@ const AssetManager = ({ user, onLogout }) => {
             <div style={{ display:'grid', gridTemplateColumns:'1fr', gap:12, marginBottom:12 }}>
               <div><label style={{ display:'block', marginBottom:4, fontSize:12, color:'#94a3b8' }}>Quantity</label><input className="input-field" type="number" min="0" value={editingAsset.quantity} onChange={e => setEditingAsset({...editingAsset, quantity:e.target.value})} /></div>
             </div>
+            {/* Package Dimensions */}
+            <div style={{ marginBottom:12 }}>
+              <label style={{ display:'block', marginBottom:4, fontSize:12, color:'#94a3b8' }}>📐 Package Dimensions <span style={{ color:'#64748b', fontWeight:400 }}>(for shipping labels)</span></label>
+              <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr 1fr 1fr 1fr', gap:8 }}>
+                <div><label style={{ fontSize:10, color:'#64748b' }}>Length</label><input className="input-field" type="number" min="0" placeholder="L" value={editingAsset.pkgLength||''} onChange={e => setEditingAsset({...editingAsset, pkgLength:e.target.value})} style={{ fontSize:13 }} /></div>
+                <div><label style={{ fontSize:10, color:'#64748b' }}>Width</label><input className="input-field" type="number" min="0" placeholder="W" value={editingAsset.pkgWidth||''} onChange={e => setEditingAsset({...editingAsset, pkgWidth:e.target.value})} style={{ fontSize:13 }} /></div>
+                <div><label style={{ fontSize:10, color:'#64748b' }}>Height</label><input className="input-field" type="number" min="0" placeholder="H" value={editingAsset.pkgHeight||''} onChange={e => setEditingAsset({...editingAsset, pkgHeight:e.target.value})} style={{ fontSize:13 }} /></div>
+                <div><label style={{ fontSize:10, color:'#64748b' }}>Lbs</label><input className="input-field" type="number" min="0" placeholder="lbs" value={editingAsset.pkgWeightLbs||''} onChange={e => setEditingAsset({...editingAsset, pkgWeightLbs:e.target.value})} style={{ fontSize:13 }} /></div>
+                <div><label style={{ fontSize:10, color:'#64748b' }}>Oz</label><input className="input-field" type="number" min="0" placeholder="oz" value={editingAsset.pkgWeightOz||''} onChange={e => setEditingAsset({...editingAsset, pkgWeightOz:e.target.value})} style={{ fontSize:13 }} /></div>
+              </div>
+            </div>
+            {/* Loan Request */}
+            {canEditData && <div style={{ marginBottom:12 }}>
+              <label style={{ display:'block', marginBottom:4, fontSize:12, color:'#94a3b8' }}>📋 Loan / Shipping</label>
+              <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
+                <button type="button" className="btn-secondary" style={{ padding:'8px 14px', fontSize:12 }} onClick={async () => {
+                  try {
+                    const lr = await api('/assets/'+editingAsset.id+'/loan-request', { method:'POST' });
+                    const link = window.location.origin + '/loan/' + lr.token;
+                    await navigator.clipboard.writeText(link);
+                    alert('Loan request link copied to clipboard!\n\n' + link + '\n\nSend this to the client to fill out their shipping info.');
+                  } catch(e) { alert(e.message); }
+                }}>📋 Request Shipping Info</button>
+                <button type="button" className="btn-secondary" style={{ padding:'8px 14px', fontSize:12 }} onClick={async () => {
+                  try {
+                    const reqs = await api('/assets/'+editingAsset.id+'/loan-requests');
+                    const ready = reqs.find(r => r.status === 'ready');
+                    if (ready && ready.ship_to) {
+                      const s = ready.ship_to;
+                      const addr = `${s.name}\n${s.company?s.company+'\n':''}${s.address}\n${s.address2?s.address2+'\n':''}${s.city}, ${s.state} ${s.zipcode}\n${s.country||'United States'}`;
+                      await navigator.clipboard.writeText(addr);
+                      window.open('https://app.pirateship.com/ship', '_blank');
+                      alert('Address copied to clipboard!\nClick "Paste Address" on PirateShip.');
+                    } else {
+                      alert('No shipping info received yet. Send a "Request Shipping Info" link first.');
+                    }
+                  } catch(e) { alert(e.message); }
+                }}>🏴‍☠️ Create Label</button>
+              </div>
+            </div>}
             {/* Photos */}
             <div style={{ marginBottom:16 }}>
               <label style={{ display:'block', marginBottom:8, fontSize:13, color:'#94a3b8' }}>Photos ({editingAsset.photos?.length||0}/5)</label>
@@ -2140,7 +2180,7 @@ const AssetManager = ({ user, onLogout }) => {
             </div>
             <div style={{ display:'flex', gap:12, justifyContent:'flex-end' }}>
               <button className="btn-secondary" onClick={() => setEditingAsset(null)}>Cancel</button>
-              <button className={(() => { if(!editOriginal) return 'btn-primary'; const o=editOriginal, e=editingAsset; const changed = o.name!==e.name || o.category!==e.category || String(o.locationId)!==String(e.locationId) || o.serialNumber!==e.serialNumber || o.partNumber!==e.partNumber || o.description!==e.description || o.purchaseDate!==e.purchaseDate || String(o.purchaseCost)!==String(e.purchaseCost) || String(o.currentValue)!==String(e.currentValue) || String(o.quantity)!==String(e.quantity) || o.qrCode!==e.qrCode || o.qrPublic!==e.qrPublic || (e.outboundTracking||'')!==(o.outboundTracking||'') || (e.returnTracking||'')!==(o.returnTracking||'') || JSON.stringify(e.linkedAssetIds||[])!==JSON.stringify(o.linkedAssetIds||[]); return changed ? 'btn-primary btn-save-glow' : 'btn-primary'; })()} onClick={handleUpdateAsset}>Save Changes</button>
+              <button className={'btn-primary' + (editOriginal && (editOriginal.name!==editingAsset.name || editOriginal.category!==editingAsset.category || String(editOriginal.locationId||'')!==String(editingAsset.locationId||'') || (editOriginal.serialNumber||'')!==(editingAsset.serialNumber||'') || (editOriginal.partNumber||'')!==(editingAsset.partNumber||'') || (editOriginal.description||'')!==(editingAsset.description||'') || (editOriginal.purchaseDate||'')!==(editingAsset.purchaseDate||'') || String(editOriginal.purchaseCost||0)!==String(editingAsset.purchaseCost||0) || String(editOriginal.currentValue||0)!==String(editingAsset.currentValue||0) || String(editOriginal.quantity||1)!==String(editingAsset.quantity||1) || (editOriginal.qrCode||'')!==(editingAsset.qrCode||'') || !!editOriginal.qrPublic!==!!editingAsset.qrPublic || (editOriginal.outboundTracking||'')!==(editingAsset.outboundTracking||'') || (editOriginal.returnTracking||'')!==(editingAsset.returnTracking||'') || JSON.stringify(editOriginal.linkedAssetIds||[])!==JSON.stringify(editingAsset.linkedAssetIds||[])) ? ' btn-save-glow' : '')} onClick={handleUpdateAsset}>Save Changes</button>
             </div>
           </div>
         </div>
