@@ -162,11 +162,22 @@ def create_label_draft(ship_to, package):
 
         log.info(f'Current URL before form fill: {label_driver.current_url}')
 
-        # Wait for the form to load
+        # Wait for the form to load — use broad selector (any text input or Get Rates button)
         WebDriverWait(label_driver, 15).until(
-            EC.presence_of_element_located((By.XPATH, "//label[text()='Name']/following-sibling::input"))
+            EC.presence_of_element_located((By.CSS_SELECTOR, 'input[type="text"], input[type="tel"], button[type="submit"]'))
         )
         log.info('Form loaded')
+
+        # Log available inputs for debugging
+        try:
+            inputs = label_driver.find_elements(By.CSS_SELECTOR, 'input[type="text"], input[type="tel"], input[type="email"]')
+            for inp in inputs[:10]:
+                ph = inp.get_attribute('placeholder') or ''
+                nm = inp.get_attribute('name') or ''
+                ar = inp.get_attribute('aria-label') or ''
+                log.info(f'  Input found: placeholder="{ph}" name="{nm}" aria-label="{ar}"')
+        except:
+            pass
 
         # Fill address fields
         fill_field_by_label(label_driver, 'Name', ship_to.get('name', ''))
