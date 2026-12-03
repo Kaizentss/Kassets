@@ -463,6 +463,51 @@ module.exports = (db) => {
   });
 
   // ========== SETTINGS (company-scoped) ==========
+  // ========== BOT PROXY ==========
+  // Proxy bot requests through the server to avoid mixed-content blocking
+  // (HTTPS kassets.app can't fetch HTTP bot on a LAN IP)
+  router.get('/bot/health', auth, async (req, res) => {
+    const companyId = getCompanyId(req);
+    if (!companyId) return res.json({ status: 'offline', browser: false, ready: false });
+    const settings = db.getSettings(companyId);
+    const botUrl = settings.bot_url;
+    if (!botUrl) return res.json({ status: 'offline', browser: false, ready: false });
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 4000);
+      const r = await fetch(botUrl + '/health', { signal: controller.signal });
+      clearTimeout(timeout);
+      const d = await r.json();
+      res.json(d);
+    } catch (e) {
+      res.json({ status: 'offline', browser: false, ready: false });
+    }
+  });
+
+  router.post('/bot/create-label', auth, canEdit, async (req, res) => {
+    const companyId = getCompanyId(req);
+    if (!companyId) return res.status(400).json({ error: 'Company context required' });
+    const settings = db.getSettings(companyId);
+    const botUrl = settings.bot_url;
+    const botSecret = settings.bot_secret;
+    if (!botUrl || !botSecret) return res.status(400).json({ error: 'Bot not configured' });
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 30000);
+      const r = await fetch(botUrl + '/create-label', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Bot-Secret': botSecret },
+        body: JSON.stringify(req.body),
+        signal: controller.signal
+      });
+      clearTimeout(timeout);
+      const d = await r.json();
+      res.json(d);
+    } catch (e) {
+      res.status(502).json({ error: 'Could not reach the bot. Make sure it is running.' });
+    }
+  });
+
   router.get('/settings', auth, (req, res) => {
     const companyId = getCompanyId(req);
     if (!companyId) return res.json({ company_name: 'KASSETS Platform' });
