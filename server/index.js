@@ -20,6 +20,10 @@ app.use(cors());
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
+// Version
+const pkg = require('../package.json');
+app.get('/api/version', (req, res) => res.json({ version: pkg.version }));
+
 // API Routes
 app.use('/api', require('./routes')(db));
 
