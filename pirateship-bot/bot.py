@@ -25,11 +25,14 @@ import threading
 import logging
 from flask import Flask, request, jsonify
 from flask_cors import CORS
-import undetected_chromedriver as uc
+from selenium import webdriver
+from selenium.webdriver.chrome.service import Service as ChromeService
+from selenium.webdriver.chrome.options import Options as ChromeOptions
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
+from webdriver_manager.chrome import ChromeDriverManager
 
 # ========== CONFIG ==========
 CONFIG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'config.json')
@@ -97,14 +100,23 @@ def get_or_create_browser():
             except:
                 pass
 
-    options = uc.ChromeOptions()
+    options = ChromeOptions()
     options.add_argument(f'--user-data-dir={PROFILE_DIR}')
     options.add_argument('--no-first-run')
     options.add_argument('--no-default-browser-check')
+    # Anti-detection flags to reduce Cloudflare triggers
+    options.add_argument('--disable-blink-features=AutomationControlled')
+    options.add_experimental_option('excludeSwitches', ['enable-automation'])
+    options.add_experimental_option('useAutomationExtension', False)
 
-    label_driver = uc.Chrome(options=options, use_subprocess=True)
+    service = ChromeService(ChromeDriverManager().install())
+    label_driver = webdriver.Chrome(service=service, options=options)
+    # Hide webdriver flag from JavaScript
+    label_driver.execute_cdp_cmd('Page.addScriptToEvaluateOnNewDocument', {
+        'source': 'Object.defineProperty(navigator, "webdriver", {get: () => undefined})'
+    })
     label_driver.set_window_size(1400, 900)
-    log.info('Chrome opened with persistent profile (undetected-chromedriver)')
+    log.info('Chrome opened with persistent profile + anti-detection')
     return label_driver
 
 
