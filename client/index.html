@@ -1024,6 +1024,8 @@ const AssetManager = ({ user, onLogout }) => {
     try {
       const photos = await api('/assets/'+asset.id+'/photos');
       setEditingAsset({ ...asset, photos }); setEditOriginal({ ...asset }); setLinkSearch(''); setLinkResults([]);
+      // Load latest loan request status
+      try { const lrs = await api('/assets/'+asset.id+'/loan-requests'); const ready = lrs.find(r => r.status === 'ready'); if (ready && ready.ship_to) setEditingAsset(prev => ({...prev, _loanStatus:'ready', _loanShipTo:ready.ship_to})); else if (lrs.find(r => r.status === 'pending')) setEditingAsset(prev => ({...prev, _loanStatus:'pending'})); } catch(e) {}
     } catch(e) { setEditingAsset({ ...asset, photos: [] }); setEditOriginal({ ...asset }); setLinkSearch(''); setLinkResults([]); }
     setLoadingAction('');
   };
@@ -2129,31 +2131,32 @@ const AssetManager = ({ user, onLogout }) => {
             </div>
             {/* Loan Request */}
             {canEditData && <div style={{ marginBottom:12 }}>
-              <label style={{ display:'block', marginBottom:4, fontSize:12, color:'#94a3b8' }}>📋 Loan / Shipping</label>
+              <label style={{ display:'block', marginBottom:4, fontSize:12, color:'#94a3b8' }}>📋 Loan / Shipping {editingAsset._loanStatus === 'ready' ? <span style={{ color:'#4ade80', fontWeight:600 }}>✅ Info Received</span> : editingAsset._loanStatus === 'pending' ? <span style={{ color:'#fbbf24', fontWeight:600 }}>⏳ Awaiting Response</span> : ''}</label>
+              {editingAsset._loanStatus === 'ready' && editingAsset._loanShipTo && <div style={{ marginBottom:8, padding:'10px 12px', background:'rgba(34,197,94,0.1)', border:'1px solid rgba(34,197,94,0.2)', borderRadius:10, fontSize:13 }}>
+                <div style={{ color:'#4ade80', fontWeight:600, marginBottom:4 }}>📬 Ship To:</div>
+                <div style={{ color:'#e2e8f0' }}>{editingAsset._loanShipTo.name}{editingAsset._loanShipTo.company ? ' — '+editingAsset._loanShipTo.company : ''}</div>
+                <div style={{ color:'#94a3b8', fontSize:12 }}>{editingAsset._loanShipTo.address}{editingAsset._loanShipTo.address2 ? ', '+editingAsset._loanShipTo.address2 : ''}</div>
+                <div style={{ color:'#94a3b8', fontSize:12 }}>{editingAsset._loanShipTo.city}, {editingAsset._loanShipTo.state} {editingAsset._loanShipTo.zipcode}</div>
+                {editingAsset._loanShipTo.phone && <div style={{ color:'#64748b', fontSize:11, marginTop:2 }}>📱 {editingAsset._loanShipTo.phone}</div>}
+                {editingAsset._loanShipTo.email && <div style={{ color:'#64748b', fontSize:11 }}>✉️ {editingAsset._loanShipTo.email}</div>}
+              </div>}
               <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
                 <button type="button" className="btn-secondary" style={{ padding:'8px 14px', fontSize:12 }} onClick={async () => {
                   try {
                     const lr = await api('/assets/'+editingAsset.id+'/loan-request', { method:'POST' });
                     const link = window.location.origin + '/loan/' + lr.token;
                     await navigator.clipboard.writeText(link);
-                    alert('Loan request link copied to clipboard!\n\n' + link + '\n\nSend this to the client to fill out their shipping info.');
+                    setEditingAsset(prev => ({...prev, _loanStatus:'pending'}));
+                    alert('Loan request link copied!\n\n' + link + '\n\nSend this to the client.');
                   } catch(e) { alert(e.message); }
                 }}>📋 Request Shipping Info</button>
-                <button type="button" className="btn-secondary" style={{ padding:'8px 14px', fontSize:12 }} onClick={async () => {
-                  try {
-                    const reqs = await api('/assets/'+editingAsset.id+'/loan-requests');
-                    const ready = reqs.find(r => r.status === 'ready');
-                    if (ready && ready.ship_to) {
-                      const s = ready.ship_to;
-                      const addr = `${s.name}\n${s.company?s.company+'\n':''}${s.address}\n${s.address2?s.address2+'\n':''}${s.city}, ${s.state} ${s.zipcode}\n${s.country||'United States'}`;
-                      await navigator.clipboard.writeText(addr);
-                      window.open('https://app.pirateship.com/ship', '_blank');
-                      alert('Address copied to clipboard!\nClick "Paste Address" on PirateShip.');
-                    } else {
-                      alert('No shipping info received yet. Send a "Request Shipping Info" link first.');
-                    }
-                  } catch(e) { alert(e.message); }
-                }}>🏴‍☠️ Create Label</button>
+                {editingAsset._loanStatus === 'ready' && <button type="button" className="btn-primary" style={{ padding:'8px 14px', fontSize:12, background:'linear-gradient(135deg,#ffd700,#d4a000)', color:'#0f172a', fontWeight:600 }} onClick={async () => {
+                  const s = editingAsset._loanShipTo;
+                  if (!s) { alert('No shipping info received yet.'); return; }
+                  const addr = `${s.name}\n${s.company?s.company+'\n':''}${s.address}\n${s.address2?s.address2+'\n':''}${s.city}, ${s.state} ${s.zipcode}\n${s.country||'United States'}`;
+                  try { await navigator.clipboard.writeText(addr); } catch(e) {}
+                  window.open('https://ship.pirateship.com/ship', '_blank');
+                }}>🏴‍☠️ Create Label</button>}
               </div>
             </div>}
             {/* Photos */}
