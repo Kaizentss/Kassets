@@ -86,72 +86,57 @@ def init_browser():
 
         # Auto-login if credentials are saved
         try:
-            config = load_config()  # Reload in case settings changed
-            ps_email = config.get('pirateship_email', '')
-            ps_pass = config.get('pirateship_password', '')
+            fresh_config = load_config()  # Reload in case settings changed
+            ps_email = fresh_config.get('pirateship_email', '')
+            ps_pass = fresh_config.get('pirateship_password', '')
 
-            # Check if we need to login by looking for login form elements
+            # Check if we need to login by looking for password field
             needs_login = False
             try:
                 driver.find_element(By.CSS_SELECTOR, 'input[type="password"]')
                 needs_login = True
+                log.info('Password field found - login page detected')
             except:
                 pass
 
-            if not needs_login:
-                try:
-                    page_text = driver.page_source.lower()
-                    if 'log me in' in page_text or 'log in' in page_text or 'sign in' in page_text or 'create a free account' in page_text:
-                        needs_login = True
-                except:
-                    pass
-
             if needs_login and ps_email and ps_pass:
-                log.info('Login page detected - auto-logging in...')
+                log.info(f'Auto-logging in with email: {ps_email}')
                 try:
-                    # Try email field
-                    email_fields = driver.find_elements(By.CSS_SELECTOR, 'input[type="email"], input[type="text"]')
-                    for ef in email_fields:
-                        if ef.is_displayed():
-                            safe_clear_and_type(ef, ps_email)
-                            break
+                    # Email field — exact type="email" selector from DOM
+                    email_field = WebDriverWait(driver, 5).until(
+                        EC.presence_of_element_located((By.CSS_SELECTOR, 'input[type="email"]'))
+                    )
+                    safe_clear_and_type(email_field, ps_email)
+                    log.info('Filled email field')
                     time.sleep(0.5)
 
-                    # Password field
-                    pass_fields = driver.find_elements(By.CSS_SELECTOR, 'input[type="password"]')
-                    for pf in pass_fields:
-                        if pf.is_displayed():
-                            safe_clear_and_type(pf, ps_pass)
-                            break
+                    # Password field — exact type="password" selector from DOM
+                    pass_field = driver.find_element(By.CSS_SELECTOR, 'input[type="password"]')
+                    safe_clear_and_type(pass_field, ps_pass)
+                    log.info('Filled password field')
                     time.sleep(0.5)
 
-                    # Check "Stay signed in"
+                    # Check "Stay signed in" checkbox
                     try:
-                        checkboxes = driver.find_elements(By.CSS_SELECTOR, 'input[type="checkbox"]')
-                        for cb in checkboxes:
-                            if not cb.is_selected():
-                                cb.click()
-                                log.info('Checked "Stay signed in"')
-                                break
-                    except:
-                        pass
+                        checkbox = driver.find_element(By.CSS_SELECTOR, 'input[type="checkbox"]')
+                        if not checkbox.is_selected():
+                            checkbox.click()
+                            log.info('Checked "Stay signed in"')
+                    except Exception as cb_err:
+                        log.warning(f'Could not check Stay signed in: {cb_err}')
                     time.sleep(0.3)
 
-                    # Find and click login button ("Yarrrr, log me in")
-                    buttons = driver.find_elements(By.CSS_SELECTOR, 'button, input[type="submit"], a')
-                    for btn in buttons:
-                        btn_text = btn.text.lower()
-                        if 'log' in btn_text or 'sign' in btn_text or 'yarr' in btn_text:
-                            btn.click()
-                            break
+                    # Click "Yarrrr, log me in" — exact type="submit" button from DOM
+                    submit_btn = driver.find_element(By.CSS_SELECTOR, 'button[type="submit"]')
+                    submit_btn.click()
+                    log.info('Clicked login button')
 
                     time.sleep(5)
-                    log.info('Auto-login submitted - checking result...')
 
-                    # Verify login worked
+                    # Verify login worked — if password field is gone, we're in
                     try:
                         driver.find_element(By.CSS_SELECTOR, 'input[type="password"]')
-                        log.warning('Still on login page - credentials may be wrong')
+                        log.warning('Still on login page - check your email/password in Settings')
                     except:
                         log.info('Login successful!')
 
