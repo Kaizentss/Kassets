@@ -771,6 +771,30 @@ def start_heartbeat():
                         if resp.status == 200:
                             resp_data = json.loads(resp.read().decode('utf-8'))
                             # Check for pending job from server
+                            # Handle reset command from server
+                            if resp_data.get('command') == 'reset':
+                                log.info('⚡ RESET command received from server — restarting Chrome...')
+                                try:
+                                    if label_driver:
+                                        label_driver.quit()
+                                except:
+                                    pass
+                                label_driver = None
+                                import subprocess as _sp
+                                try:
+                                    _sp.run(['taskkill', '/f', '/im', 'chromedriver.exe'], capture_output=True)
+                                    _sp.run(['taskkill', '/f', '/im', 'chrome.exe'], capture_output=True)
+                                    time.sleep(2)
+                                except:
+                                    pass
+                                try:
+                                    drv = get_or_create_browser()
+                                    drv.get('https://ship.pirateship.com/ship')
+                                    log.info('Chrome restarted and navigated to PirateShip')
+                                except Exception as re:
+                                    log.error(f'Reset failed: {re}')
+                                continue
+
                             if resp_data.get('job'):
                                 job = resp_data['job']
                                 job_type = job.get('type', 'label')

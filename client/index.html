@@ -1634,6 +1634,14 @@ const AssetManager = ({ user, onLogout }) => {
             <span style={{ width:8, height:8, borderRadius:'50%', background: botStatus==='ready'?'#4ade80':botStatus==='online'?'#fbbf24':botStatus==='offline'?'#ef4444':'#64748b', display:'inline-block', animation: botStatus==='ready'?'pulseGold 3s ease-in-out infinite':'none' }} />
             🏴‍☠️ {botStatus==='ready'?(botVersion && botVersion !== KASSETS_VERSION ? 'Bot v'+botVersion+' ⚠️':'Bot Ready'):botStatus==='online'?'Bot Starting':botStatus==='offline'?'Bot Offline':'...'}
           </span>}
+          {botUrl && isAdminRole && <button title="Reset Bot" style={{ padding:'4px 8px', fontSize:11, background:'rgba(239,68,68,0.1)', border:'1px solid rgba(239,68,68,0.3)', color:'#f87171', borderRadius:6, cursor:'pointer', fontWeight:600 }} onClick={async () => {
+            if (!confirm('Reset the PirateShip bot? This will kill Chrome and reopen it.')) return;
+            try {
+              const r = await api('/bot/reset', { method:'POST' });
+              alert(r.message || 'Reset command sent!');
+              setTimeout(() => checkBotStatus(botUrl), 5000);
+            } catch(e) { alert('⚠️ ' + (e.message || 'Could not reset bot.')); }
+          }}>🔄</button>}
           <button className="btn-secondary" style={{ padding:'8px 12px', fontSize:12 }} onClick={() => setShowSettings(true)}>⚙️</button>
           {canEditData && <button className="btn-primary" style={{ padding:'8px 16px', fontSize:12 }} onClick={() => setShowAddAsset(true)}>+ Asset</button>}
           <button className="btn-danger" style={{ padding:'8px 12px', fontSize:12 }} onClick={onLogout}>Logout</button>

@@ -467,6 +467,7 @@ module.exports = (db) => {
   const botHeartbeats = {}; // companyId -> { lastSeen, browser, version }
   const botJobs = {};       // companyId -> { id, ship_to, package, status, result, created }
   const botJobResults = {}; // jobId -> { success, message/error }
+  const botResetRequests = {}; // companyId -> true (pending reset)
 
   // Bot heartbeat — also delivers pending jobs
   router.post('/bot/heartbeat', (req, res) => {
@@ -482,6 +483,12 @@ module.exports = (db) => {
       }
     }
     if (!matchedCompanyId) return res.status(401).json({ error: 'Invalid secret' });
+
+    // Check for pending reset command
+    if (botResetRequests[matchedCompanyId]) {
+      delete botResetRequests[matchedCompanyId];
+      return res.json({ ok: true, command: 'reset' });
+    }
 
     // Check for pending job and deliver it
     const job = botJobs[matchedCompanyId];
@@ -546,6 +553,21 @@ module.exports = (db) => {
       created: Date.now()
     };
     res.json({ queued: true, jobId });
+  });
+
+  // Admin resets the bot (kills Chrome, reopens)
+  router.post('/bot/reset', auth, (req, res) => {
+    if (req.user.role !== 'master_admin' && req.user.role !== 'super_admin') {
+      return res.status(403).json({ error: 'Admin only' });
+    }
+    const companyId = getCompanyId(req);
+    if (!companyId) return res.status(400).json({ error: 'Company context required' });
+    const hb = botHeartbeats[companyId];
+    if (!hb || Date.now() - hb.lastSeen > 60000) {
+      return res.status(503).json({ error: 'Bot is offline. Cannot send reset command.' });
+    }
+    botResetRequests[companyId] = true;
+    res.json({ ok: true, message: 'Reset command sent. Bot will restart Chrome on next heartbeat.' });
   });
 
   // Frontend polls for job result
