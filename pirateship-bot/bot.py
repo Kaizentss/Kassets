@@ -220,6 +220,35 @@ def safe_clear_and_type(element, text, driver=None):
                 base = random.uniform(0.02, 0.07)
                 time.sleep(base + random.uniform(-0.01, 0.03))
 
+    # Verify what was typed matches — quick read-back check
+    try:
+        actual = element.get_attribute('value') or ''
+        if actual.strip() != text.strip():
+            log.warning(f'Verify mismatch: expected="{text}" got="{actual}" — retrying')
+            # Clear and use direct JS to set the value as fallback
+            element.clear()
+            time.sleep(random.uniform(0.1, 0.2))
+            if driver:
+                driver.execute_script("""
+                    var el = arguments[0];
+                    var val = arguments[1];
+                    var nativeSet = Object.getOwnPropertyDescriptor(
+                        window.HTMLInputElement.prototype, 'value').set;
+                    nativeSet.call(el, val);
+                    el.dispatchEvent(new Event('input', { bubbles: true }));
+                    el.dispatchEvent(new Event('change', { bubbles: true }));
+                """, element, text)
+            else:
+                element.send_keys(text)
+            time.sleep(random.uniform(0.1, 0.3))
+            actual2 = element.get_attribute('value') or ''
+            if actual2.strip() == text.strip():
+                log.info(f'Verify retry OK: "{text}"')
+            else:
+                log.warning(f'Verify retry still wrong: expected="{text}" got="{actual2}"')
+    except:
+        pass
+
     # Random post-field behavior
     post = random.random()
     if post < 0.3:
