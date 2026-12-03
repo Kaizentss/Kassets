@@ -55,11 +55,10 @@ if %errorlevel% neq 0 (
 
 :: Check Chrome
 echo Checking for Chrome...
-if exist "%ProgramFiles%\Google\Chrome\Application\chrome.exe" (
-    echo Chrome found.
-) else if exist "%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe" (
-    echo Chrome found.
-) else if exist "%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe" (
+set CHROME_FOUND=0
+if exist "%ProgramFiles%\Google\Chrome\Application\chrome.exe" set CHROME_FOUND=1
+if exist "%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe" set CHROME_FOUND=1
+if "%CHROME_FOUND%"=="1" (
     echo Chrome found.
 ) else (
     echo.
