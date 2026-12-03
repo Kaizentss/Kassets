@@ -116,10 +116,20 @@ echo.
 echo Creating desktop shortcut...
 set SHORTCUT_PATH=%USERPROFILE%\Desktop\Kassets Bot.lnk
 set SCRIPT_PATH=%INSTALL_DIR%\Kassets Bot.pyw
-powershell -Command "$ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut('%SHORTCUT_PATH%'); $s.TargetPath = 'pythonw.exe'; $s.Arguments = '\"%SCRIPT_PATH%\"'; $s.WorkingDirectory = '%INSTALL_DIR%'; $s.Description = 'Kassets PirateShip Label Bot'; $s.Save()" >nul 2>&1
+set ICON_PATH=%INSTALL_DIR%\kassets.ico
+
+:: Find pythonw.exe
+set PYTHONW_PATH=
+for /f "delims=" %%i in ('where pythonw.exe 2^>nul') do set PYTHONW_PATH=%%i
+if "%PYTHONW_PATH%"=="" set PYTHONW_PATH=%LOCALAPPDATA%\Programs\Python\Python312\pythonw.exe
+if not exist "%PYTHONW_PATH%" (
+    for /f "delims=" %%i in ('where python.exe 2^>nul') do set PYTHONW_PATH=%%i
+)
+
+powershell -Command "$ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut('%SHORTCUT_PATH%'); $s.TargetPath = '%PYTHONW_PATH%'; $s.Arguments = '\"%SCRIPT_PATH%\"'; $s.WorkingDirectory = '%INSTALL_DIR%'; $s.Description = 'Kassets PirateShip Label Bot'; $s.IconLocation = '%ICON_PATH%'; $s.Save()" >nul 2>&1
 
 if exist "%SHORTCUT_PATH%" (
-    echo Desktop shortcut created.
+    echo Desktop shortcut created with Kassets icon.
 ) else (
     echo Could not create shortcut. You can run from: %INSTALL_DIR%\Kassets Bot.pyw
 )
