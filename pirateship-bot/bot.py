@@ -77,87 +77,93 @@ def init_browser():
     if config.get('headless'):
         options.add_argument('--headless=new')
 
+    # Kill any leftover chromedriver/chrome processes from previous bot runs
     try:
-        service = Service(ChromeDriverManager().install())
-        driver = webdriver.Chrome(service=service, options=options)
-        driver.set_window_size(1400, 900)
-        log.info('Chrome browser initialized')
+        import subprocess as _sp
+        _sp.run(['taskkill', '/f', '/im', 'chromedriver.exe'], capture_output=True)
+        time.sleep(1)
+    except:
+        pass
 
-        # Navigate to PirateShip
+    # Try up to 3 times — Chrome often fails first attempt due to locked profile
+    last_err = None
+    for browser_attempt in range(3):
+        try:
+            service = Service(ChromeDriverManager().install())
+            driver = webdriver.Chrome(service=service, options=options)
+            driver.set_window_size(1400, 900)
+            log.info('Chrome browser initialized')
+            last_err = None
+            break
+        except Exception as e:
+            last_err = e
+            log.warning(f'Chrome start attempt {browser_attempt + 1} failed: {str(e).split(chr(10))[0]}')
+            # Clean up before retry
+            try:
+                _sp.run(['taskkill', '/f', '/im', 'chromedriver.exe'], capture_output=True)
+            except:
+                pass
+            time.sleep(2)
+
+    if last_err:
+        log.error(f'Failed to init browser after 3 attempts: {str(last_err).split(chr(10))[0]}')
+        return False
+
+    # Navigate to PirateShip
+    try:
         driver.get('https://ship.pirateship.com/ship')
         log.info('Navigated to PirateShip — checking login...')
         time.sleep(3)
 
         # Auto-login if credentials are saved
+        fresh_config = load_config()
+        ps_email = fresh_config.get('pirateship_email', '')
+        ps_pass = fresh_config.get('pirateship_password', '')
+
+        needs_login = False
         try:
-            fresh_config = load_config()  # Reload in case settings changed
-            ps_email = fresh_config.get('pirateship_email', '')
-            ps_pass = fresh_config.get('pirateship_password', '')
+            driver.find_element(By.CSS_SELECTOR, 'input[type="password"]')
+            needs_login = True
+            log.info('Password field found - login page detected')
+        except:
+            pass
 
-            # Check if we need to login by looking for password field
-            needs_login = False
+        if needs_login and ps_email and ps_pass:
+            log.info(f'Auto-logging in with email: {ps_email}')
             try:
-                driver.find_element(By.CSS_SELECTOR, 'input[type="password"]')
-                needs_login = True
-                log.info('Password field found - login page detected')
-            except:
-                pass
-
-            if needs_login and ps_email and ps_pass:
-                log.info(f'Auto-logging in with email: {ps_email}')
+                email_field = WebDriverWait(driver, 5).until(
+                    EC.presence_of_element_located((By.CSS_SELECTOR, 'input[type="email"]'))
+                )
+                safe_clear_and_type(email_field, ps_email)
+                time.sleep(0.5)
+                pass_field = driver.find_element(By.CSS_SELECTOR, 'input[type="password"]')
+                safe_clear_and_type(pass_field, ps_pass)
+                time.sleep(0.5)
                 try:
-                    # Email field — exact type="email" selector from DOM
-                    email_field = WebDriverWait(driver, 5).until(
-                        EC.presence_of_element_located((By.CSS_SELECTOR, 'input[type="email"]'))
-                    )
-                    safe_clear_and_type(email_field, ps_email)
-                    log.info('Filled email field')
-                    time.sleep(0.5)
-
-                    # Password field — exact type="password" selector from DOM
-                    pass_field = driver.find_element(By.CSS_SELECTOR, 'input[type="password"]')
-                    safe_clear_and_type(pass_field, ps_pass)
-                    log.info('Filled password field')
-                    time.sleep(0.5)
-
-                    # Check "Stay signed in" checkbox
-                    try:
-                        checkbox = driver.find_element(By.CSS_SELECTOR, 'input[type="checkbox"]')
-                        if not checkbox.is_selected():
-                            checkbox.click()
-                            log.info('Checked "Stay signed in"')
-                    except Exception as cb_err:
-                        log.warning(f'Could not check Stay signed in: {cb_err}')
-                    time.sleep(0.3)
-
-                    # Click "Yarrrr, log me in" — exact type="submit" button from DOM
-                    submit_btn = driver.find_element(By.CSS_SELECTOR, 'button[type="submit"]')
-                    submit_btn.click()
-                    log.info('Clicked login button')
-
-                    time.sleep(5)
-
-                    # Verify login worked — if password field is gone, we're in
-                    try:
-                        driver.find_element(By.CSS_SELECTOR, 'input[type="password"]')
-                        log.warning('Still on login page - check your email/password in Settings')
-                    except:
-                        log.info('Login successful!')
-
-                except Exception as le:
-                    log.warning(f'Auto-login failed - log in manually: {le}')
-            elif needs_login:
-                log.info('Login page detected but no credentials saved - log in manually')
-                log.info('Set PirateShip email/password in Settings tab')
-            else:
-                log.info('Already logged into PirateShip')
-        except Exception as e:
-            log.warning(f'Login check error: {e}')
-
-        return True
+                    checkbox = driver.find_element(By.CSS_SELECTOR, 'input[type="checkbox"]')
+                    if not checkbox.is_selected():
+                        checkbox.click()
+                except:
+                    pass
+                time.sleep(0.3)
+                submit_btn = driver.find_element(By.CSS_SELECTOR, 'button[type="submit"]')
+                submit_btn.click()
+                time.sleep(5)
+                try:
+                    driver.find_element(By.CSS_SELECTOR, 'input[type="password"]')
+                    log.warning('Still on login page - check your email/password in Settings')
+                except:
+                    log.info('Login successful!')
+            except Exception as le:
+                log.warning(f'Auto-login failed - log in manually: {le}')
+        elif needs_login:
+            log.info('Login page detected but no credentials saved')
+        else:
+            log.info('Already logged into PirateShip')
     except Exception as e:
-        log.error(f'Failed to init browser: {e}')
-        return False
+        log.warning(f'Navigation/login error: {e}')
+
+    return True
 
 
 def wait_and_find(by, value, timeout=10):
@@ -412,9 +418,17 @@ def start_heartbeat():
                 if kassets_url and bot_secret:
                     import urllib.request
                     import urllib.error
+                    # Check if browser session is actually alive
+                    browser_alive = False
+                    try:
+                        if driver and driver.service.is_connectable():
+                            driver.current_url
+                            browser_alive = True
+                    except:
+                        pass
                     req = urllib.request.Request(
                         f'{kassets_url}/api/bot/heartbeat',
-                        data=json.dumps({'secret': bot_secret}).encode('utf-8'),
+                        data=json.dumps({'secret': bot_secret, 'browser': browser_alive}).encode('utf-8'),
                         headers={
                             'Content-Type': 'application/json',
                             'User-Agent': 'KassetsBot/1.0'
