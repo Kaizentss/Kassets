@@ -109,23 +109,40 @@ def get_or_create_browser():
     options.add_argument('--disable-gpu')
     options.add_argument('--disable-extensions')
     options.add_argument('--disable-blink-features=AutomationControlled')
-    options.add_experimental_option('excludeSwitches', ['enable-automation'])
+    options.add_argument('--disable-infobars')
+    options.add_argument('--window-size=1400,900')
+    options.add_experimental_option('excludeSwitches', ['enable-automation', 'enable-logging'])
     options.add_experimental_option('useAutomationExtension', False)
 
     service = Service(ChromeDriverManager().install())
     label_driver = webdriver.Chrome(service=service, options=options)
     label_driver.set_window_size(1400, 900)
-    log.info('Chrome opened with persistent profile')
+    # Hide webdriver flag from Cloudflare detection
+    label_driver.execute_cdp_cmd('Page.addScriptToEvaluateOnNewDocument', {
+        'source': '''
+            Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
+            Object.defineProperty(navigator, 'plugins', { get: () => [1, 2, 3, 4, 5] });
+            window.chrome = { runtime: {} };
+        '''
+    })
+    log.info('Chrome opened with persistent profile (stealth mode)')
     return label_driver
 
 
 def safe_clear_and_type(element, text):
-    """Clear a field and type new text."""
+    """Clear a field and type new text in a human-like way."""
+    import random
     element.click()
+    time.sleep(random.uniform(0.1, 0.3))
     element.send_keys(Keys.CONTROL + 'a')
+    time.sleep(random.uniform(0.05, 0.15))
     element.send_keys(Keys.DELETE)
-    time.sleep(0.1)
-    element.send_keys(str(text))
+    time.sleep(random.uniform(0.1, 0.3))
+    # Type each character with a small random delay
+    for char in str(text):
+        element.send_keys(char)
+        time.sleep(random.uniform(0.03, 0.12))
+    time.sleep(random.uniform(0.1, 0.2))
 
 
 def create_label_draft(ship_to, package):
@@ -203,14 +220,16 @@ def create_label_draft(ship_to, package):
             pass
 
         # Fill fields using exact name attributes — with delays so PirateShip can keep up
+        import random
         def fill_by_name(name_attr, value):
             if not value: return
             try:
                 field = label_driver.find_element(By.CSS_SELECTOR, f'input[name="{name_attr}"]')
                 if field.is_displayed():
                     safe_clear_and_type(field, str(value))
+                    time.sleep(random.uniform(0.2, 0.5))
                     field.send_keys(Keys.ESCAPE)  # Dismiss autocomplete
-                    time.sleep(0.5)  # Give PirateShip time to process
+                    time.sleep(random.uniform(0.5, 1.2))  # Human-like pause between fields
                     log.info(f'Filled {name_attr} = {value}')
                 else:
                     log.warning(f'{name_attr} not visible')
