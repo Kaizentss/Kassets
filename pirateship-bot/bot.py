@@ -168,18 +168,17 @@ def create_label_draft(ship_to, package):
         )
         log.info('Form loaded')
 
-        # Log available inputs for debugging
+        # Log ALL available inputs for debugging
         try:
-            inputs = label_driver.find_elements(By.CSS_SELECTOR, 'input[type="text"], input[type="tel"], input[type="email"]')
-            for inp in inputs[:10]:
-                ph = inp.get_attribute('placeholder') or ''
+            inputs = label_driver.find_elements(By.CSS_SELECTOR, 'input[type="text"], input[type="tel"], input[type="email"], input[type="number"]')
+            for inp in inputs:
                 nm = inp.get_attribute('name') or ''
-                ar = inp.get_attribute('aria-label') or ''
-                log.info(f'  Input found: placeholder="{ph}" name="{nm}" aria-label="{ar}"')
+                if nm:
+                    log.info(f'  Input: name="{nm}"')
         except:
             pass
 
-        # Fill address fields using exact name attributes from PirateShip DOM
+        # Fill fields using exact name attributes — with delays so PirateShip can keep up
         def fill_by_name(name_attr, value):
             if not value: return
             try:
@@ -187,12 +186,26 @@ def create_label_draft(ship_to, package):
                 if field.is_displayed():
                     safe_clear_and_type(field, str(value))
                     field.send_keys(Keys.ESCAPE)  # Dismiss autocomplete
-                    time.sleep(0.2)
+                    time.sleep(0.5)  # Give PirateShip time to process
                     log.info(f'Filled {name_attr} = {value}')
                 else:
                     log.warning(f'{name_attr} not visible')
             except Exception as e:
-                log.warning(f'Could not fill {name_attr}: {e}')
+                # Try partial name match as fallback
+                try:
+                    short = name_attr.split('.')[-1]
+                    fields = label_driver.find_elements(By.CSS_SELECTOR, 'input')
+                    for f in fields:
+                        n = f.get_attribute('name') or ''
+                        if short.lower() in n.lower() and f.is_displayed():
+                            safe_clear_and_type(f, str(value))
+                            f.send_keys(Keys.ESCAPE)
+                            time.sleep(0.5)
+                            log.info(f'Filled {n} = {value} (fuzzy match for {name_attr})')
+                            return
+                except:
+                    pass
+                log.warning(f'Could not fill {name_attr}')
 
         fill_by_name('shipToAddress.fullName', ship_to.get('name', ''))
         fill_by_name('shipToAddress.company', ship_to.get('company', ''))
@@ -202,12 +215,19 @@ def create_label_draft(ship_to, package):
         fill_by_name('shipToAddress.regionCode', ship_to.get('state', ''))
         fill_by_name('shipToAddress.postcode', ship_to.get('zipcode', ''))
         log.info('Address fields filled')
+        time.sleep(1)
 
         fill_by_name('shipToAddress.phone', ship_to.get('phone', ''))
         fill_by_name('shipToAddress.email', ship_to.get('email', ''))
+        time.sleep(1)
 
         if package:
-            time.sleep(0.5)
+            # Scroll down to package section first
+            try:
+                label_driver.execute_script("window.scrollBy(0, 400)")
+                time.sleep(0.5)
+            except:
+                pass
             fill_by_name('packagePreset.packageDetails.package.dimensionX', package.get('length', ''))
             fill_by_name('packagePreset.packageDetails.package.dimensionY', package.get('width', ''))
             fill_by_name('packagePreset.packageDetails.package.dimensionZ', package.get('height', ''))
