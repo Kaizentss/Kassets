@@ -139,16 +139,31 @@ def create_label_draft(ship_to, package):
             except: pass
             label_driver.find_element(By.CSS_SELECTOR, 'button[type="submit"]').click()
             log.info('Login submitted — waiting for redirect...')
-            time.sleep(5)
+            time.sleep(8)
+            log.info(f'After login, URL is: {label_driver.current_url}')
             # Navigate to the label form after login
             label_driver.get('https://ship.pirateship.com/ship/single')
             time.sleep(3)
+        except Exception as login_err:
+            log.info(f'No login page or login skipped: {login_err}')
+
+        # Dismiss cookie consent banner if present
+        try:
+            cookie_btns = label_driver.find_elements(By.XPATH,
+                "//button[contains(text(),'Reject')] | //button[contains(text(),'Close Cookie')] | //button[contains(text(),'Accept')]")
+            for btn in cookie_btns:
+                if btn.is_displayed():
+                    btn.click()
+                    log.info('Dismissed cookie banner')
+                    time.sleep(1)
+                    break
         except:
-            log.info('No login page — may already be authenticated')
             pass
 
+        log.info(f'Current URL before form fill: {label_driver.current_url}')
+
         # Wait for the form to load
-        WebDriverWait(label_driver, 10).until(
+        WebDriverWait(label_driver, 15).until(
             EC.presence_of_element_located((By.XPATH, "//label[text()='Name']/following-sibling::input"))
         )
         log.info('Form loaded')
