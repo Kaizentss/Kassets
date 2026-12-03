@@ -15,6 +15,8 @@ The bot fills out shipping labels as DRAFTS only — you review and
 finalize on PirateShip yourself.
 """
 
+BOT_VERSION = '2.9.0'
+
 import json
 import os
 import sys
@@ -362,7 +364,7 @@ def health():
         'status': 'ready' if browser_ok else 'offline',
         'browser': browser_ok,
         'ready': browser_ok,
-        'version': '1.0.0'
+        'version': BOT_VERSION
     })
 
 
@@ -428,7 +430,7 @@ def start_heartbeat():
                         pass
                     req = urllib.request.Request(
                         f'{kassets_url}/api/bot/heartbeat',
-                        data=json.dumps({'secret': bot_secret, 'browser': browser_alive}).encode('utf-8'),
+                        data=json.dumps({'secret': bot_secret, 'browser': browser_alive, 'version': BOT_VERSION}).encode('utf-8'),
                         headers={
                             'Content-Type': 'application/json',
                             'User-Agent': 'KassetsBot/1.0'
@@ -459,9 +461,9 @@ def start_heartbeat():
 
 # ========== MAIN ==========
 if __name__ == '__main__':
-    print("""
+    print(f"""
  =============================================
-   Kassets PirateShip Label Bot v1.0
+   Kassets PirateShip Label Bot v{BOT_VERSION}
  =============================================
    1. Chrome will open - log into PirateShip
    2. Keep this running - Kassets sends labels

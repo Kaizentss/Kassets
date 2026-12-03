@@ -15,6 +15,8 @@ import json
 import time
 import webbrowser
 
+BOT_VERSION = '2.9.0'
+
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_FILE = os.path.join(SCRIPT_DIR, 'config.json')
 LOG_FILE = os.path.join(SCRIPT_DIR, 'bot.log')
@@ -29,7 +31,7 @@ except:
 class BotGUI:
     def __init__(self, root):
         self.root = root
-        self.root.title("Kassets PirateShip Bot")
+        self.root.title(f"Kassets PirateShip Bot v{BOT_VERSION}")
         self.root.geometry("620x520")
         self.root.configure(bg='#0f172a')
         self.root.resizable(True, True)
@@ -233,7 +235,7 @@ class BotGUI:
         about_frame = ttk.Frame(notebook, style='Dark.TFrame')
         notebook.add(about_frame, text='  About  ')
 
-        tk.Label(about_frame, text="\U0001FA99 Kassets PirateShip Bot v1.0", bg='#0f172a', fg='#ffd700',
+        tk.Label(about_frame, text=f"\U0001FA99 Kassets PirateShip Bot v{BOT_VERSION}", bg='#0f172a', fg='#ffd700',
             font=('Segoe UI', 14, 'bold')).pack(pady=(30, 8))
         tk.Label(about_frame, text="Automated shipping label creation for PirateShip", bg='#0f172a', fg='#94a3b8',
             font=('Segoe UI', 10)).pack()

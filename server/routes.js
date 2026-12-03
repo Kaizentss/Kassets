@@ -477,7 +477,7 @@ module.exports = (db) => {
     for (const c of companies) {
       const settings = db.getSettings(c.id);
       if (settings.bot_secret && settings.bot_secret === secret) {
-        botHeartbeats[c.id] = { lastSeen: Date.now(), browser: req.body.browser !== false };
+        botHeartbeats[c.id] = { lastSeen: Date.now(), browser: req.body.browser !== false, version: req.body.version || null };
         matched = true;
       }
     }
@@ -493,7 +493,7 @@ module.exports = (db) => {
     const hb = botHeartbeats[companyId];
     const isAlive = hb && (Date.now() - hb.lastSeen < 60000);
     const browserOk = isAlive && hb.browser !== false;
-    res.json({ status: browserOk ? 'ready' : (isAlive ? 'running' : 'offline'), ready: browserOk, browser: browserOk });
+    res.json({ status: browserOk ? 'ready' : (isAlive ? 'running' : 'offline'), ready: browserOk, browser: browserOk, botVersion: hb ? hb.version : null });
   });
 
   router.get('/settings', auth, (req, res) => {
