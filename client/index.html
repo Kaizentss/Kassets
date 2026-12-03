@@ -1491,39 +1491,57 @@ const AssetManager = ({ user, onLogout }) => {
                   <span style={{ fontSize:10, flexShrink:0 }}>▼</span>
                 </div>
                 {locDropdownOpen && (
-                  <div style={{ position:'absolute', top:'100%', left:0, right:0, zIndex:999, background:'var(--bg-secondary, #1e293b)', border:'1px solid var(--border-color, #334155)', borderRadius:12, marginTop:4, maxHeight:360, overflow:'hidden', boxShadow:'0 8px 32px rgba(0,0,0,0.5)', minWidth:280 }}>
-                    <div style={{ padding:8, borderBottom:'1px solid var(--border-color, #334155)' }}>
-                      <input type="text" className="input-field" placeholder="Search locations..." autoFocus style={{ width:'100%', margin:0, fontSize:13 }} value={locDropdownSearch} onChange={e => setLocDropdownSearch(e.target.value)} onClick={e => e.stopPropagation()} />
-                    </div>
-                    <div style={{ maxHeight:300, overflowY:'auto' }}>
-                      <div style={{ padding:'10px 14px', cursor:'pointer', fontSize:15, background:filterLocation==='all'?'rgba(59,130,246,0.2)':'transparent' }} onClick={() => { setFilterLocation('all'); setLocDropdownOpen(false); setSelectedAssets([]); }} onMouseEnter={e => { if(filterLocation!=='all') e.target.style.background='rgba(255,255,255,0.05)'; }} onMouseLeave={e => { if(filterLocation!=='all') e.target.style.background='transparent'; }}>All Locations</div>
-                      {(() => {
-                        const search = locDropdownSearch.toLowerCase();
-                        const matchesSearch = (l) => !search || l.name.toLowerCase().includes(search);
-                        const parents = topLocations.filter(l => matchesSearch(l) || getChildren(l.id).some(matchesSearch));
-                        const standaloneChildren = search ? locations.filter(l => l.parentId && matchesSearch(l) && !parents.find(p => p.id === l.parentId)) : [];
-                        return [...parents.map(p => {
-                          const children = getChildren(p.id);
-                          const hasChildren = children.length > 0;
-                          const isSelected = filterLocation === String(p.id);
-                          const expanded = locExpanded[p.id] || !!search;
-                          const filteredChildren = children.filter(matchesSearch);
-                          return <React.Fragment key={p.id}>
-                            <div style={{ padding:'10px 14px', cursor:'pointer', fontSize:15, background:isSelected?'rgba(59,130,246,0.2)':'transparent', display:'flex', alignItems:'center', gap:6 }}>
-                              {hasChildren && <span style={{ cursor:'pointer', fontSize:10, width:16, textAlign:'center', flexShrink:0 }} onClick={e => { e.stopPropagation(); setLocExpanded(prev => ({...prev, [p.id]:!prev[p.id]})); }}>{expanded ? '▼' : '▶'}</span>}
-                              {!hasChildren && <span style={{ width:16, flexShrink:0 }} />}
-                              <span style={{ flex:1 }} onClick={() => { setFilterLocation(String(p.id)); setLocDropdownOpen(false); setSelectedAssets([]); }} onMouseEnter={e => { if(!isSelected) e.target.parentElement.style.background='rgba(255,255,255,0.05)'; }} onMouseLeave={e => { if(!isSelected) e.target.parentElement.style.background='transparent'; }}>{p.name}</span>
-                            </div>
-                            {expanded && filteredChildren.map(c => {
+                  <div className="modal-overlay" style={{ zIndex:998 }} onClick={() => setLocDropdownOpen(false)}>
+                    <div onClick={e => e.stopPropagation()} style={{ width:'90vw', maxWidth:900, maxHeight:'85vh', background:'var(--bg-secondary, #1e293b)', border:'1px solid var(--border-color, #334155)', borderRadius:16, overflow:'hidden', boxShadow:'0 8px 32px rgba(0,0,0,0.5)', display:'flex', flexDirection:'column' }}>
+                      <div style={{ padding:'16px 20px', borderBottom:'1px solid var(--border-color, #334155)', display:'flex', alignItems:'center', gap:12 }}>
+                        <span style={{ fontSize:16, fontWeight:600 }}>📍 Select Location</span>
+                        <input type="text" className="input-field" placeholder="Search locations..." autoFocus style={{ flex:1, margin:0, fontSize:14 }} value={locDropdownSearch} onChange={e => setLocDropdownSearch(e.target.value)} />
+                        <button className="btn-secondary" style={{ padding:'8px 12px', fontSize:12 }} onClick={() => setLocDropdownOpen(false)}>✕</button>
+                      </div>
+                      <div style={{ padding:16, overflowY:'auto', flex:1 }}>
+                        <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill, minmax(180px, 1fr))', gap:12 }}>
+                          <div onClick={() => { setFilterLocation('all'); setLocDropdownOpen(false); setSelectedAssets([]); }} style={{ padding:16, borderRadius:12, cursor:'pointer', textAlign:'center', border: filterLocation==='all' ? '2px solid #3b82f6' : '2px solid rgba(148,163,184,0.15)', background: filterLocation==='all' ? 'rgba(59,130,246,0.15)' : 'rgba(30,41,59,0.5)', transition:'all 0.2s' }} onMouseEnter={e => { if(filterLocation!=='all') e.currentTarget.style.background='rgba(59,130,246,0.08)'; e.currentTarget.style.borderColor='#3b82f6'; }} onMouseLeave={e => { if(filterLocation!=='all') { e.currentTarget.style.background='rgba(30,41,59,0.5)'; e.currentTarget.style.borderColor='rgba(148,163,184,0.15)'; } }}>
+                            <div style={{ fontSize:24, marginBottom:6 }}>🌐</div>
+                            <div style={{ fontWeight:600, fontSize:14 }}>All Locations</div>
+                            <div style={{ fontSize:12, color:'#64748b', marginTop:4 }}>{assets.length} assets</div>
+                          </div>
+                          {(() => {
+                            const search = locDropdownSearch.toLowerCase();
+                            const matchesSearch = (l) => !search || l.name.toLowerCase().includes(search);
+                            const countAssets = (locId) => assets.filter(a => a.locationId === locId || getChildren(locId).some(c => c.id === a.locationId)).length;
+                            const parents = topLocations.filter(l => matchesSearch(l) || getChildren(l.id).some(matchesSearch));
+                            const standaloneChildren = search ? locations.filter(l => l.parentId && matchesSearch(l) && !parents.find(p => p.id === l.parentId)) : [];
+                            return [...parents.flatMap(p => {
+                              const children = getChildren(p.id).filter(matchesSearch);
+                              const isSelected = filterLocation === String(p.id);
+                              const ac = countAssets(p.id);
+                              const tiles = [<div key={p.id} onClick={() => { setFilterLocation(String(p.id)); setLocDropdownOpen(false); setSelectedAssets([]); }} style={{ padding:16, borderRadius:12, cursor:'pointer', textAlign:'center', border: isSelected ? '2px solid #3b82f6' : '2px solid rgba(148,163,184,0.15)', background: isSelected ? 'rgba(59,130,246,0.15)' : 'rgba(30,41,59,0.5)', transition:'all 0.2s' }} onMouseEnter={e => { if(!isSelected) { e.currentTarget.style.background='rgba(59,130,246,0.08)'; e.currentTarget.style.borderColor='#3b82f6'; } }} onMouseLeave={e => { if(!isSelected) { e.currentTarget.style.background='rgba(30,41,59,0.5)'; e.currentTarget.style.borderColor='rgba(148,163,184,0.15)'; } }}>
+                                <div style={{ fontSize:24, marginBottom:6 }}>📍</div>
+                                <div style={{ fontWeight:600, fontSize:14 }}>{p.name}</div>
+                                <div style={{ fontSize:12, color:'#64748b', marginTop:4 }}>{ac} asset{ac!==1?'s':''}</div>
+                              </div>];
+                              children.forEach(c => {
+                                const cSelected = filterLocation === String(c.id);
+                                const cc = assets.filter(a => a.locationId === c.id).length;
+                                tiles.push(<div key={c.id} onClick={() => { setFilterLocation(String(c.id)); setLocDropdownOpen(false); setSelectedAssets([]); }} style={{ padding:16, borderRadius:12, cursor:'pointer', textAlign:'center', border: cSelected ? '2px solid #3b82f6' : '2px solid rgba(148,163,184,0.1)', background: cSelected ? 'rgba(59,130,246,0.15)' : 'rgba(15,23,42,0.5)', transition:'all 0.2s' }} onMouseEnter={e => { if(!cSelected) { e.currentTarget.style.background='rgba(59,130,246,0.08)'; e.currentTarget.style.borderColor='#3b82f6'; } }} onMouseLeave={e => { if(!cSelected) { e.currentTarget.style.background='rgba(15,23,42,0.5)'; e.currentTarget.style.borderColor='rgba(148,163,184,0.1)'; } }}>
+                                  <div style={{ fontSize:18, marginBottom:6 }}>↳</div>
+                                  <div style={{ fontWeight:500, fontSize:13 }}>{c.name}</div>
+                                  <div style={{ fontSize:11, color:'#64748b', marginTop:4 }}>{cc} asset{cc!==1?'s':''}</div>
+                                </div>);
+                              });
+                              return tiles;
+                            }), ...standaloneChildren.map(c => {
                               const cSelected = filterLocation === String(c.id);
-                              return <div key={c.id} style={{ padding:'8px 14px 8px 44px', cursor:'pointer', fontSize:14, color:'#94a3b8', background:cSelected?'rgba(59,130,246,0.2)':'transparent' }} onClick={() => { setFilterLocation(String(c.id)); setLocDropdownOpen(false); setSelectedAssets([]); }} onMouseEnter={e => { if(!cSelected) e.target.style.background='rgba(255,255,255,0.05)'; }} onMouseLeave={e => { if(!cSelected) e.target.style.background='transparent'; }}>↳ {c.name}</div>;
-                            })}
-                          </React.Fragment>;
-                        }), ...standaloneChildren.map(c => {
-                          const cSelected = filterLocation === String(c.id);
-                          return <div key={c.id} style={{ padding:'8px 14px 8px 44px', cursor:'pointer', fontSize:14, color:'#94a3b8', background:cSelected?'rgba(59,130,246,0.2)':'transparent' }} onClick={() => { setFilterLocation(String(c.id)); setLocDropdownOpen(false); setSelectedAssets([]); }} onMouseEnter={e => { if(!cSelected) e.target.style.background='rgba(255,255,255,0.05)'; }} onMouseLeave={e => { if(!cSelected) e.target.style.background='transparent'; }}>↳ {c.name}</div>;
-                        })];
-                      })()}
+                              const cc = assets.filter(a => a.locationId === c.id).length;
+                              return <div key={c.id} onClick={() => { setFilterLocation(String(c.id)); setLocDropdownOpen(false); setSelectedAssets([]); }} style={{ padding:16, borderRadius:12, cursor:'pointer', textAlign:'center', border: cSelected ? '2px solid #3b82f6' : '2px solid rgba(148,163,184,0.1)', background: cSelected ? 'rgba(59,130,246,0.15)' : 'rgba(15,23,42,0.5)', transition:'all 0.2s' }} onMouseEnter={e => { if(!cSelected) { e.currentTarget.style.background='rgba(59,130,246,0.08)'; e.currentTarget.style.borderColor='#3b82f6'; } }} onMouseLeave={e => { if(!cSelected) { e.currentTarget.style.background='rgba(15,23,42,0.5)'; e.currentTarget.style.borderColor='rgba(148,163,184,0.1)'; } }}>
+                                <div style={{ fontSize:18, marginBottom:6 }}>↳</div>
+                                <div style={{ fontWeight:500, fontSize:13 }}>{c.name}</div>
+                                <div style={{ fontSize:11, color:'#64748b', marginTop:4 }}>{cc} asset{cc!==1?'s':''}</div>
+                              </div>;
+                            })];
+                          })()}
+                        </div>
+                      </div>
                     </div>
                   </div>
                 )}
