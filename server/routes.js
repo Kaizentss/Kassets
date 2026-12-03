@@ -1013,6 +1013,19 @@ module.exports = (db) => {
     }
   });
 
+  router.delete('/assets/:id/loan-requests', auth, canEdit, (req, res) => {
+    try {
+      const companyId = getCompanyId(req);
+      if (!companyId) return res.status(400).json({ error: 'Company context required' });
+      db.clearLoanRequests(parseInt(req.params.id), companyId);
+      const userName = req.user.displayName || req.user.username;
+      db.addNote(parseInt(req.params.id), `🔄 LOAN CLEARED: Shipping info reset by ${userName}`, userName);
+      res.json({ message: 'Loan requests cleared' });
+    } catch (e) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+
   router.get('/assets/:id/loan-requests', auth, (req, res) => {
     const companyId = getCompanyId(req);
     if (!companyId) return res.json([]);

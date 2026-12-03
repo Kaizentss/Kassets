@@ -771,6 +771,12 @@ module.exports = {
     }
     return null;
   },
+  clearLoanRequests: (assetId, companyId) => {
+    const cData = loadCompanyData(companyId);
+    if (!cData.loan_requests) return;
+    cData.loan_requests = cData.loan_requests.filter(r => r.asset_id !== assetId);
+    saveCompanyData(companyId);
+  },
 
   // ========== QR CODES ==========
   generateQrCodes: (companyId, count) => {
