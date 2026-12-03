@@ -201,6 +201,32 @@ ${pinScript}
 </body></html>`);
 });
 
+// Download PirateShip bot (master_admin only)
+app.get('/api/download-bot', (req, res) => {
+  try {
+    const jwt = require('jsonwebtoken');
+    const token = req.headers.authorization?.replace('Bearer ', '') || req.query.token;
+    if (!token) return res.status(401).json({ error: 'Auth required' });
+    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'kassets-secret-key-change-me');
+    if (decoded.role !== 'master_admin' && decoded.role !== 'super_admin') return res.status(403).json({ error: 'Master admin only' });
+
+    const archiver = require('archiver');
+    const botDir = path.join(__dirname, '../pirateship-bot');
+    const fs = require('fs');
+    if (!fs.existsSync(botDir)) return res.status(404).json({ error: 'Bot files not found' });
+
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', 'attachment; filename=kassets-pirateship-bot.zip');
+
+    const archive = archiver('zip', { zlib: { level: 9 } });
+    archive.pipe(res);
+    archive.directory(botDir, 'kassets-pirateship-bot');
+    archive.finalize();
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
 // Serve the React app (embedded as a single HTML file)
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, '../client/index.html'));

@@ -1,0 +1,7 @@
+{
+  "kassets_url": "https://kassets.app",
+  "bot_port": 5555,
+  "bot_secret": "CHANGE_ME_TO_A_RANDOM_STRING",
+  "chrome_profile_dir": "./chrome-profile",
+  "headless": false
+}

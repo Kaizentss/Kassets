@@ -487,6 +487,8 @@ module.exports = (db) => {
       }
       if (req.body.compressPhotos !== undefined) updates.compress_photos = req.body.compressPhotos;
       if (req.body.defaultShippingLocationId !== undefined) updates.default_shipping_location_id = req.body.defaultShippingLocationId ? parseInt(req.body.defaultShippingLocationId) : null;
+      if (req.body.botUrl !== undefined) updates.bot_url = req.body.botUrl || null;
+      if (req.body.botSecret !== undefined) updates.bot_secret = req.body.botSecret || null;
       db.updateSettings(companyId, updates);
       res.json({ message: 'Saved' });
     } catch (e) {
