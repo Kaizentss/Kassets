@@ -2,6 +2,9 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
+const fs = require('fs');
+const archiver = require('archiver');
+const jwt = require('jsonwebtoken');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -204,26 +207,25 @@ ${pinScript}
 // Download PirateShip bot (master_admin only)
 app.get('/api/download-bot', (req, res) => {
   try {
-    const jwt = require('jsonwebtoken');
     const token = req.headers.authorization?.replace('Bearer ', '') || req.query.token;
     if (!token) return res.status(401).json({ error: 'Auth required' });
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'kassets-secret-key-change-me');
+    const JWT_SECRET = process.env.JWT_SECRET || 'kassets-secret-key';
+    const decoded = jwt.verify(token, JWT_SECRET);
     if (decoded.role !== 'master_admin' && decoded.role !== 'super_admin') return res.status(403).json({ error: 'Master admin only' });
 
-    const archiver = require('archiver');
     const botDir = path.join(__dirname, '../pirateship-bot');
-    const fs = require('fs');
     if (!fs.existsSync(botDir)) return res.status(404).json({ error: 'Bot files not found' });
 
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', 'attachment; filename=kassets-pirateship-bot.zip');
 
     const archive = archiver('zip', { zlib: { level: 9 } });
+    archive.on('error', (err) => { res.status(500).json({ error: err.message }); });
     archive.pipe(res);
     archive.directory(botDir, 'kassets-pirateship-bot');
     archive.finalize();
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    if (!res.headersSent) res.status(500).json({ error: e.message });
   }
 });
 
