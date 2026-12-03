@@ -441,67 +441,58 @@ def create_return_label_draft(ship_from, ship_to, package):
                     pass
                 log.warning(f'Could not fill {name_attr}')
 
-        # === STEP 1: Change Ship From dropdown to match the client ===
-        from_matched = False
+        # === STEP 1: Select "Create New Ship From Address" and fill client's address ===
+        from_filled = False
         try:
-            from selenium.webdriver.support.ui import Select
             select_el = drv.find_element(By.CSS_SELECTOR, 'select[name="shipFromAddress.warehouseId"]')
-            select = Select(select_el)
-            # Log all options for debugging
-            options = [(opt.text.strip(), opt.get_attribute('value')) for opt in select.options]
-            log.info(f'Ship From dropdown has {len(options)} options:')
-            for text, val in options:
-                log.info(f'  → "{text}" (id={val})')
+            # Select "Create New Ship From Address" (value="0") via JavaScript
+            drv.execute_script("""
+                var sel = arguments[0];
+                var nativeSet = Object.getOwnPropertyDescriptor(
+                    window.HTMLSelectElement.prototype, 'value').set;
+                nativeSet.call(sel, '0');
+                sel.dispatchEvent(new Event('input', { bubbles: true }));
+                sel.dispatchEvent(new Event('change', { bubbles: true }));
+            """, select_el)
+            log.info('Selected "Create New Ship From Address" from dropdown')
+            time.sleep(2)  # Wait for the form to appear
 
-            # Try to match by company name first, then by client name
-            search_terms = []
-            if client_company:
-                search_terms.append(client_company.lower())
-            if client_name:
-                search_terms.append(client_name.lower())
-                # Also try last name
-                parts = client_name.strip().split()
-                if len(parts) > 1:
-                    search_terms.append(parts[-1].lower())
+            # Fill the Ship From address fields with the client's info
+            sf_prefix = 'shipFromAddress.warehouse.originAddress.'
+            fill_by_name(f'{sf_prefix}fullName', client_name)
+            fill_by_name(f'{sf_prefix}company', client_company)
+            fill_by_name(f'{sf_prefix}address1', ship_from.get('address', ''))
+            fill_by_name(f'{sf_prefix}address2', ship_from.get('address2', ''))
+            fill_by_name(f'{sf_prefix}city', ship_from.get('city', ''))
 
-            best_match = None
-            best_score = 0
-            for opt_text, opt_val in options:
-                opt_lower = opt_text.lower()
-                for term in search_terms:
-                    # Exact match
-                    if term == opt_lower:
-                        best_match = opt_val
-                        best_score = 100
-                        break
-                    # Contains match
-                    if term in opt_lower or opt_lower in term:
-                        score = len(term) / max(len(opt_lower), 1) * 50
-                        if score > best_score:
-                            best_match = opt_val
-                            best_score = score
-                    # Word overlap
-                    term_words = set(term.split())
-                    opt_words = set(opt_lower.split())
-                    overlap = term_words & opt_words
-                    if overlap:
-                        score = len(overlap) / max(len(term_words), len(opt_words)) * 40
-                        if score > best_score:
-                            best_match = opt_val
-                            best_score = score
-                if best_score >= 100:
-                    break
+            # State is a <select> dropdown, not a text input
+            client_state = ship_from.get('state', '')
+            if client_state:
+                try:
+                    state_sel = drv.find_element(By.CSS_SELECTOR, f'select[name="{sf_prefix}regionCode"]')
+                    drv.execute_script("""
+                        var sel = arguments[0];
+                        var val = arguments[1].toUpperCase();
+                        var nativeSet = Object.getOwnPropertyDescriptor(
+                            window.HTMLSelectElement.prototype, 'value').set;
+                        nativeSet.call(sel, val);
+                        sel.dispatchEvent(new Event('input', { bubbles: true }));
+                        sel.dispatchEvent(new Event('change', { bubbles: true }));
+                    """, state_sel, client_state)
+                    log.info(f'Set Ship From state: {client_state}')
+                    time.sleep(0.5)
+                except Exception as se:
+                    log.warning(f'Could not set Ship From state dropdown: {se}')
 
-            if best_match:
-                select.select_by_value(best_match)
-                matched_text = [t for t, v in options if v == best_match][0]
-                log.info(f'Selected Ship From: "{matched_text}" (score={best_score:.0f})')
-                from_matched = True
-                time.sleep(1)
-            else:
-                log.warning(f'No Ship From match for "{client_company or client_name}" — using default')
+            fill_by_name(f'{sf_prefix}postcode', ship_from.get('zipcode', ''))
+            fill_by_name(f'{sf_prefix}phone', ship_from.get('phone', ''))
+            log.info(f'Ship From address filled: {client_name}, {client_company}')
+            from_filled = True
+            time.sleep(1)
         except Exception as e:
-            log.warning(f'Could not set Ship From dropdown: {e}')
+            log.error(f'Could not fill Ship From: {e}')
+            import traceback
+            log.error(traceback.format_exc())
 
         # === STEP 2: Fill Ship To with the RETURN address ===
         fill_by_name('shipToAddress.fullName', ship_to.get('name', ''))
@@ -580,8 +571,8 @@ def create_return_label_draft(ship_from, ship_to, package):
             log.warning(f'Could not click Get Rates: {btn_err}')
 
         msg = 'Return label draft created!'
-        if not from_matched:
-            msg += ' WARNING: Could not match client in Ship From dropdown — uses default.'
+        if not from_filled:
+            msg += ' WARNING: Could not fill Ship From address — uses default.'
         log.info(msg)
         return {'success': True, 'message': msg}
 
