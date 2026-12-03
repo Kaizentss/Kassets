@@ -120,37 +120,114 @@ def get_or_create_browser():
     return label_driver
 
 
-def safe_clear_and_type(element, text):
-    """Clear a field and type new text in a human-like way with varied speed."""
+def safe_clear_and_type(element, text, driver=None):
+    """Clear a field and enter text using varied methods to look human.
+    Randomly picks between: char-by-char typing, clipboard paste,
+    chunk typing, or JS value set — with inconsistent timing."""
     import random
-    element.click()
-    time.sleep(random.uniform(0.15, 0.4))
-    element.send_keys(Keys.CONTROL + 'a')
-    time.sleep(random.uniform(0.05, 0.15))
-    element.send_keys(Keys.DELETE)
-    time.sleep(random.uniform(0.15, 0.4))
     text = str(text)
-    # Short values (zip, state) — type faster like you know them
-    if len(text) <= 5:
-        for char in text:
-            element.send_keys(char)
-            time.sleep(random.uniform(0.02, 0.06))
-    # Medium values — normal pace
-    elif len(text) <= 15:
-        for char in text:
-            element.send_keys(char)
-            time.sleep(random.uniform(0.04, 0.10))
-    # Long values (address, name) — slower with occasional micro-pauses
+
+    # Random pre-click behavior — sometimes click, sometimes tab into field
+    if random.random() < 0.7:
+        element.click()
     else:
+        element.click()
+        time.sleep(random.uniform(0.05, 0.15))
+        element.click()  # Double-click to select existing text
+
+    time.sleep(random.uniform(0.1, 0.6))
+
+    # Clear field — vary the method
+    clear_method = random.choice(['ctrl_a', 'triple_click', 'select_all'])
+    if clear_method == 'ctrl_a':
+        element.send_keys(Keys.CONTROL + 'a')
+        time.sleep(random.uniform(0.03, 0.12))
+        element.send_keys(Keys.DELETE)
+    elif clear_method == 'triple_click':
+        from selenium.webdriver.common.action_chains import ActionChains
+        try:
+            ActionChains(driver or label_driver).triple_click(element).perform()
+            time.sleep(random.uniform(0.05, 0.15))
+            element.send_keys(Keys.BACKSPACE)
+        except:
+            element.send_keys(Keys.CONTROL + 'a')
+            element.send_keys(Keys.DELETE)
+    else:
+        element.send_keys(Keys.HOME)
+        element.send_keys(Keys.SHIFT + Keys.END)
+        time.sleep(random.uniform(0.03, 0.1))
+        element.send_keys(Keys.DELETE)
+
+    time.sleep(random.uniform(0.1, 0.5))
+
+    # Pick an input method — weighted random
+    # Short values (zip, numbers): mostly fast type or paste
+    # Medium: mix of everything
+    # Long: favor chunks or paste
+    if len(text) <= 3:
+        method = random.choices(['fast_type', 'paste', 'type'], weights=[50, 30, 20])[0]
+    elif len(text) <= 8:
+        method = random.choices(['type', 'fast_type', 'paste', 'chunks'], weights=[30, 30, 25, 15])[0]
+    else:
+        method = random.choices(['type', 'chunks', 'paste', 'fast_type'], weights=[25, 35, 25, 15])[0]
+
+    if method == 'paste' and driver:
+        # Clipboard paste — instant like a real copy-paste
+        try:
+            import subprocess as _sp
+            _sp.run(['clip'], input=text.encode('utf-8'), check=True)
+            time.sleep(random.uniform(0.1, 0.3))
+            element.send_keys(Keys.CONTROL + 'v')
+            log.debug(f'Pasted: {text}')
+        except:
+            # Fallback to typing
+            for char in text:
+                element.send_keys(char)
+                time.sleep(random.uniform(0.02, 0.08))
+    elif method == 'chunks':
+        # Type in random-length chunks with pauses between
+        i = 0
+        while i < len(text):
+            chunk_len = random.randint(2, min(6, len(text) - i))
+            chunk = text[i:i+chunk_len]
+            for char in chunk:
+                element.send_keys(char)
+                time.sleep(random.uniform(0.015, 0.06))
+            # Pause between chunks like looking at source
+            time.sleep(random.uniform(0.2, 0.7))
+            i += chunk_len
+    elif method == 'fast_type':
+        # Quick confident typing — like you've typed this 100 times
+        for char in text:
+            element.send_keys(char)
+            time.sleep(random.uniform(0.01, 0.04))
+    else:
+        # Normal varied typing with human quirks
         for i, char in enumerate(text):
             element.send_keys(char)
             if char == ' ':
-                time.sleep(random.uniform(0.08, 0.20))  # Slight pause after spaces
-            elif random.random() < 0.1:
-                time.sleep(random.uniform(0.15, 0.30))  # Occasional thinking pause
+                time.sleep(random.uniform(0.06, 0.25))
+            elif char in '.,@-':
+                time.sleep(random.uniform(0.08, 0.18))
+            elif random.random() < 0.08:
+                # Occasional long pause — looking at the screen
+                time.sleep(random.uniform(0.3, 0.8))
+            elif random.random() < 0.12:
+                # Brief hesitation
+                time.sleep(random.uniform(0.1, 0.25))
             else:
-                time.sleep(random.uniform(0.03, 0.09))
-    time.sleep(random.uniform(0.1, 0.3))
+                # Normal keystroke — vary the base speed per field
+                base = random.uniform(0.02, 0.07)
+                time.sleep(base + random.uniform(-0.01, 0.03))
+
+    # Random post-field behavior
+    post = random.random()
+    if post < 0.3:
+        time.sleep(random.uniform(0.1, 0.3))
+    elif post < 0.5:
+        time.sleep(random.uniform(0.4, 1.0))  # Longer pause sometimes
+    else:
+        time.sleep(random.uniform(0.15, 0.45))
 
 
 def create_label_draft(ship_to, package):
@@ -227,17 +304,24 @@ def create_label_draft(ship_to, package):
         except:
             pass
 
-        # Fill fields using exact name attributes — with delays so PirateShip can keep up
+        # Fill fields using exact name attributes — with varied human-like behavior
         import random
         def fill_by_name(name_attr, value):
             if not value: return
             try:
                 field = label_driver.find_element(By.CSS_SELECTOR, f'input[name="{name_attr}"]')
                 if field.is_displayed():
-                    safe_clear_and_type(field, str(value))
-                    time.sleep(random.uniform(0.2, 0.5))
-                    field.send_keys(Keys.ESCAPE)  # Dismiss autocomplete
-                    time.sleep(random.uniform(0.5, 1.2))  # Human-like pause between fields
+                    # Random scroll jitter before some fields
+                    if random.random() < 0.25:
+                        label_driver.execute_script(f"window.scrollBy(0, {random.randint(-30, 30)})")
+                        time.sleep(random.uniform(0.1, 0.3))
+                    safe_clear_and_type(field, str(value), driver=label_driver)
+                    # Vary post-field behavior
+                    if random.random() < 0.6:
+                        field.send_keys(Keys.ESCAPE)  # Dismiss autocomplete
+                    elif random.random() < 0.5:
+                        field.send_keys(Keys.TAB)  # Tab to next field
+                    time.sleep(random.uniform(0.3, 1.5))  # Varied pause between fields
                     log.info(f'Filled {name_attr} = {value}')
                 else:
                     log.warning(f'{name_attr} not visible')
@@ -249,9 +333,9 @@ def create_label_draft(ship_to, package):
                     for f in fields:
                         n = f.get_attribute('name') or ''
                         if short.lower() in n.lower() and f.is_displayed():
-                            safe_clear_and_type(f, str(value))
+                            safe_clear_and_type(f, str(value), driver=label_driver)
                             f.send_keys(Keys.ESCAPE)
-                            time.sleep(0.5)
+                            time.sleep(random.uniform(0.3, 0.8))
                             log.info(f'Filled {n} = {value} (fuzzy match for {name_attr})')
                             return
                 except:
@@ -418,10 +502,15 @@ def create_return_label_draft(ship_from, ship_to, package):
             try:
                 field = drv.find_element(By.CSS_SELECTOR, f'input[name="{name_attr}"]')
                 if field.is_displayed():
-                    safe_clear_and_type(field, str(value))
-                    time.sleep(random.uniform(0.2, 0.5))
-                    field.send_keys(Keys.ESCAPE)
-                    time.sleep(random.uniform(0.5, 1.2))
+                    if random.random() < 0.25:
+                        drv.execute_script(f"window.scrollBy(0, {random.randint(-30, 30)})")
+                        time.sleep(random.uniform(0.1, 0.3))
+                    safe_clear_and_type(field, str(value), driver=drv)
+                    if random.random() < 0.6:
+                        field.send_keys(Keys.ESCAPE)
+                    elif random.random() < 0.5:
+                        field.send_keys(Keys.TAB)
+                    time.sleep(random.uniform(0.3, 1.5))
                     log.info(f'Filled {name_attr} = {value}')
                 else:
                     log.warning(f'{name_attr} not visible')
@@ -432,9 +521,9 @@ def create_return_label_draft(ship_from, ship_to, package):
                     for f in fields:
                         n = f.get_attribute('name') or ''
                         if short.lower() in n.lower() and f.is_displayed():
-                            safe_clear_and_type(f, str(value))
+                            safe_clear_and_type(f, str(value), driver=drv)
                             f.send_keys(Keys.ESCAPE)
-                            time.sleep(0.5)
+                            time.sleep(random.uniform(0.3, 0.8))
                             log.info(f'Filled {n} = {value} (fuzzy match for {name_attr})')
                             return
                 except:
