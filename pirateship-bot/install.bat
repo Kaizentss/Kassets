@@ -1,4 +1,6 @@
 @echo off
+cd /d "%~dp0"
+title Kassets PirateShip Bot - Installer
 echo ============================================
 echo   Kassets PirateShip Label Bot - Setup
 echo ============================================
