@@ -431,6 +431,7 @@ module.exports = (db) => {
         if (req.body.bgColor2) updates.bg_color_2 = req.body.bgColor2;
       }
       if (req.body.compressPhotos !== undefined) updates.compress_photos = req.body.compressPhotos;
+      if (req.body.defaultShippingLocationId !== undefined) updates.default_shipping_location_id = req.body.defaultShippingLocationId ? parseInt(req.body.defaultShippingLocationId) : null;
       db.updateSettings(companyId, updates);
       res.json({ message: 'Saved' });
     } catch (e) {
@@ -578,12 +579,25 @@ module.exports = (db) => {
 
   router.put('/assets/:id', auth, canEdit, (req, res) => {
     try {
-      const { name, category, serialNumber, partNumber, description, purchaseDate, purchaseCost, currentValue, quantity, depreciationRate, locationId, qrCode, qrPublic, linkedAssetIds } = req.body;
+      const { name, category, serialNumber, partNumber, description, purchaseDate, purchaseCost, currentValue, quantity, depreciationRate, locationId, qrCode, qrPublic, linkedAssetIds, outboundTracking, returnTracking } = req.body;
       const assetId = parseInt(req.params.id);
-      const newLocId = locationId ? parseInt(locationId) : null;
+      const existing = db.getAsset(assetId);
+
+      // If outbound tracking is being added and no explicit location change, check for default shipping location
+      let newLocId = locationId ? parseInt(locationId) : null;
+      const outboundChanged = outboundTracking && outboundTracking.trim() && (!existing.outbound_tracking || existing.outbound_tracking !== outboundTracking.trim());
+      if (outboundChanged && existing && parseInt(existing.location_id || 0) === newLocId) {
+        // Check if company has a default shipping location
+        const companyId = getCompanyId(req);
+        if (companyId) {
+          const settings = db.getSettings(companyId);
+          if (settings.default_shipping_location_id) {
+            newLocId = parseInt(settings.default_shipping_location_id);
+          }
+        }
+      }
 
       // Check if location changed — if so, move linked assets too
-      const existing = db.getAsset(assetId);
       const locationChanged = existing && newLocId !== null && parseInt(existing.location_id || 0) !== newLocId;
 
       db.updateAsset(assetId, {
@@ -600,7 +614,10 @@ module.exports = (db) => {
         location_id: newLocId,
         qr_code: sanitizeStr(qrCode || '', 50),
         qr_public: qrPublic ? true : false,
-        linked_asset_ids: Array.isArray(linkedAssetIds) ? linkedAssetIds.map(Number).filter(n => n && n !== assetId) : undefined
+        linked_asset_ids: Array.isArray(linkedAssetIds) ? linkedAssetIds.map(Number).filter(n => n && n !== assetId) : undefined,
+        outbound_tracking: outboundTracking !== undefined ? sanitizeStr(outboundTracking || '', 100) : undefined,
+        return_tracking: returnTracking !== undefined ? sanitizeStr(returnTracking || '', 100) : undefined,
+        return_status: returnTracking && returnTracking.trim() ? (existing.return_status || 'pending') : undefined
       });
 
       // Move linked assets to same location
@@ -615,7 +632,7 @@ module.exports = (db) => {
         }
       }
 
-      res.json({ message: 'Updated', movedLinked });
+      res.json({ message: 'Updated', movedLinked, locationId: newLocId });
     } catch (e) {
       res.status(500).json({ error: e.message });
     }

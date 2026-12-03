@@ -878,7 +878,9 @@ const AssetManager = ({ user, onLogout }) => {
   const [visibleCount, setVisibleCount] = useState(50);
 
   // Map server asset to frontend format
-  const mapAsset = (x) => ({ id:x.id, name:x.name, category:x.category, serialNumber:x.serial_number||x.serialNumber||'', partNumber:x.part_number||x.partNumber||'', description:x.description||'', purchaseDate:x.purchase_date||x.purchaseDate||'', purchaseCost:parseFloat(x.purchase_cost??x.purchaseCost)|| 0, currentValue:parseFloat(x.current_value??x.currentValue)||0, quantity:parseInt(x.quantity)>=0?parseInt(x.quantity):1, depreciationRate:parseFloat(x.depreciation_rate??x.depreciationRate)||10, locationId:x.location_id!=null?parseInt(x.location_id):(x.locationId!=null?parseInt(x.locationId):null), photos:x.photos||[], thumbnailPhotoId:x.thumbnailPhotoId??null, notes:x.notes||[], qrCode:x.qr_code||x.qrCode||'', qrPublic:x.qr_public||x.qrPublic||false, linkedAssetIds:x.linked_asset_ids||x.linkedAssetIds||[] });
+  const mapAsset = (x) => ({ id:x.id, name:x.name, category:x.category, serialNumber:x.serial_number||x.serialNumber||'', partNumber:x.part_number||x.partNumber||'', description:x.description||'', purchaseDate:x.purchase_date||x.purchaseDate||'', purchaseCost:parseFloat(x.purchase_cost??x.purchaseCost)|| 0, currentValue:parseFloat(x.current_value??x.currentValue)||0, quantity:parseInt(x.quantity)>=0?parseInt(x.quantity):1, depreciationRate:parseFloat(x.depreciation_rate??x.depreciationRate)||10, locationId:x.location_id!=null?parseInt(x.location_id):(x.locationId!=null?parseInt(x.locationId):null), photos:x.photos||[], thumbnailPhotoId:x.thumbnailPhotoId??null, notes:x.notes||[], qrCode:x.qr_code||x.qrCode||'', qrPublic:x.qr_public||x.qrPublic||false, linkedAssetIds:x.linked_asset_ids||x.linkedAssetIds||[], outboundTracking:x.outbound_tracking||x.outboundTracking||'', returnTracking:x.return_tracking||x.returnTracking||'', returnStatus:x.return_status||x.returnStatus||'' });
+  const detectCarrier = (num) => { if(!num) return null; const n=num.replace(/\s/g,''); if(/^1Z/i.test(n)) return 'UPS'; if(/^\d{20,22}$/.test(n)||/^(94|93|92|94|95)\d{18,}/.test(n)) return 'USPS'; if(/^\d{12,15}$/.test(n)||/^\d{20,22}$/.test(n)) return 'FedEx'; if(/^1Z/i.test(n)) return 'UPS'; return 'UPS'; };
+  const trackingUrl = (num) => { if(!num) return '#'; const n=num.replace(/\s/g,''); const c=detectCarrier(n); if(c==='USPS') return 'https://tools.usps.com/go/TrackConfirmAction?tLabels='+n; if(c==='FedEx') return 'https://www.fedex.com/fedextrack/?trknbr='+n; return 'https://www.ups.com/track?tracknum='+encodeURIComponent(n); };
   const [newAsset, setNewAsset] = useState({ name:'', category:'', purchaseDate:'', purchaseCost:0, currentValue:0, quantity:1, locationId:'', description:'', serialNumber:'', partNumber:'', depreciationRate:10, photos:[], qrCode:'' });
   const [showQrGenerator, setShowQrGenerator] = useState(false);
   const [qrGenerating, setQrGenerating] = useState(false);
@@ -906,6 +908,7 @@ const AssetManager = ({ user, onLogout }) => {
   const [bgColor2, setBgColor2] = useState(savedUserColors?.bgColor2 || '#1e293b');
   const [companyDefaultColors, setCompanyDefaultColors] = useState({ brandColor:'#ffd700', bgColor1:'#0f172a', bgColor2:'#1e293b' });
   const [compressPhotos, setCompressPhotos] = useState(true);
+  const [defaultShippingLocationId, setDefaultShippingLocationId] = useState('');
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
   const [sessionWarning, setSessionWarning] = useState(false);
 
@@ -958,6 +961,7 @@ const AssetManager = ({ user, onLogout }) => {
         if (s.bg_color_2) setBgColor2(s.bg_color_2);
       }
       if (s.compress_photos !== undefined) setCompressPhotos(s.compress_photos !== false);
+      if (s.default_shipping_location_id) setDefaultShippingLocationId(String(s.default_shipping_location_id));
     } catch (e) { console.error('Load error:', e); }
   };
 
@@ -1029,7 +1033,7 @@ const AssetManager = ({ user, onLogout }) => {
       if (orig && parseInt(editingAsset.locationId) !== parseInt(orig.locationId)) {
         notes.push(`📍 MOVED: ${getLocationName(parseInt(orig.locationId))} → ${getLocationName(parseInt(editingAsset.locationId))} by ${un} on ${ts}`);
       }
-      const result = await api('/assets/'+editingAsset.id, { method:'PUT', body:JSON.stringify({ name:editingAsset.name, category:editingAsset.category, serialNumber:editingAsset.serialNumber, partNumber:editingAsset.partNumber, description:editingAsset.description, purchaseDate:editingAsset.purchaseDate, purchaseCost:editingAsset.purchaseCost, currentValue:editingAsset.currentValue, quantity:editingAsset.quantity, depreciationRate:editingAsset.depreciationRate, locationId:editingAsset.locationId, qrCode:editingAsset.qrCode, qrPublic:editingAsset.qrPublic, linkedAssetIds:editingAsset.linkedAssetIds||[] }) });
+      const result = await api('/assets/'+editingAsset.id, { method:'PUT', body:JSON.stringify({ name:editingAsset.name, category:editingAsset.category, serialNumber:editingAsset.serialNumber, partNumber:editingAsset.partNumber, description:editingAsset.description, purchaseDate:editingAsset.purchaseDate, purchaseCost:editingAsset.purchaseCost, currentValue:editingAsset.currentValue, quantity:editingAsset.quantity, depreciationRate:editingAsset.depreciationRate, locationId:editingAsset.locationId, qrCode:editingAsset.qrCode, qrPublic:editingAsset.qrPublic, linkedAssetIds:editingAsset.linkedAssetIds||[], outboundTracking:editingAsset.outboundTracking||'', returnTracking:editingAsset.returnTracking||'' }) });
       const addedNotes = [];
       for (const n of notes) { const nn = await api('/assets/'+editingAsset.id+'/notes', { method:'POST', body:JSON.stringify({text:n}) }); addedNotes.push(nn); }
       const updatedAsset = {
@@ -1038,7 +1042,7 @@ const AssetManager = ({ user, onLogout }) => {
         currentValue: parseFloat(editingAsset.currentValue) || 0,
         quantity: parseInt(editingAsset.quantity) >= 0 ? parseInt(editingAsset.quantity) : 1,
         depreciationRate: parseFloat(editingAsset.depreciationRate) || 10,
-        locationId: editingAsset.locationId ? parseInt(editingAsset.locationId) : null,
+        locationId: result.locationId != null ? result.locationId : (editingAsset.locationId ? parseInt(editingAsset.locationId) : null),
       };
       const movedIds = new Set(result.movedLinked || []);
       setAssets(prev => prev.map(a => {
@@ -1091,7 +1095,9 @@ const AssetManager = ({ user, onLogout }) => {
     localStorage.setItem(userColorKey, JSON.stringify({ brandColor, bgColor1, bgColor2 }));
     // Save company name if master_admin
     if (user.role === 'master_admin') {
-      try { await api('/settings',{method:'PUT',body:JSON.stringify({companyName})}); } catch(e){ alert(e.message); return; }
+      try { await api('/settings',{method:'PUT',body:JSON.stringify({companyName, defaultShippingLocationId: defaultShippingLocationId||null})}); } catch(e){ alert(e.message); return; }
+    } else if (isAdminRole) {
+      try { await api('/settings',{method:'PUT',body:JSON.stringify({defaultShippingLocationId: defaultShippingLocationId||null})}); } catch(e){ alert(e.message); return; }
     }
     setShowSettings(false);
   };
@@ -1582,7 +1588,7 @@ const AssetManager = ({ user, onLogout }) => {
                       {asset.thumbnailPhotoId ? <img src={thumbUrl(asset.thumbnailPhotoId)} loading="lazy" data-no-row-click onClick={() => loadAndShowPhotos(asset)} style={{ width:50, height:50, objectFit:'cover', borderRadius:8, cursor:'pointer', flexShrink:0, border:'2px solid rgba(148,163,184,0.2)' }} /> : <div style={{ width:50, height:50, borderRadius:8, background:'rgba(148,163,184,0.1)', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0 }}><span style={{ fontSize:20, opacity:0.3 }}>📷</span></div>}
                       <div>
                         <h4 style={{ margin:0, fontSize:15 }}>{asset.name}</h4>
-                        <p style={{ margin:'4px 0 0', fontSize:12, color:'#64748b' }}>{asset.partNumber&&`P/N: ${asset.partNumber} • `}{asset.serialNumber&&`SN: ${asset.serialNumber} • `}<span style={{ color: asset.quantity <= 0 ? '#ef4444' : '#fbbf24', fontWeight:700 }}>Qty: {asset.quantity}</span>{asset.description&&<span> • <span dangerouslySetInnerHTML={{ __html: renderFormattedDesc(asset.description) }} /></span>}</p>
+                        <p style={{ margin:'4px 0 0', fontSize:12, color:'#64748b' }}>{asset.partNumber&&`P/N: ${asset.partNumber} • `}{asset.serialNumber&&`SN: ${asset.serialNumber} • `}<span style={{ color: asset.quantity <= 0 ? '#ef4444' : '#fbbf24', fontWeight:700 }}>Qty: {asset.quantity}</span>{asset.outboundTracking&&<span> • <span style={{ color:'#60a5fa' }}>📦 Shipped</span></span>}{asset.returnStatus==='delivered'&&<span> • <span style={{ color:'#4ade80' }}>✅ Returned</span></span>}{asset.description&&<span> • <span dangerouslySetInnerHTML={{ __html: renderFormattedDesc(asset.description) }} /></span>}</p>
                       </div>
                     </div>
                     <div style={{ display:'flex', gap:6, alignItems:'center', flexWrap:'wrap' }}>
@@ -1888,6 +1894,26 @@ const AssetManager = ({ user, onLogout }) => {
               )}
             </div>
             <div style={{ marginBottom:12 }}>
+              <label style={{ display:'block', marginBottom:4, fontSize:12, color:'#94a3b8' }}>📦 Shipping Tracking</label>
+              <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:8 }}>
+                <div>
+                  <label style={{ display:'block', marginBottom:2, fontSize:11, color:'#64748b' }}>Outbound</label>
+                  <div style={{ display:'flex', gap:4 }}>
+                    <input id="outbound-tracking" className="input-field" placeholder="Scan or type tracking #" value={editingAsset.outboundTracking||''} onChange={e => setEditingAsset({...editingAsset, outboundTracking:e.target.value})} style={{ flex:1, fontSize:12 }} onKeyDown={e => { if(e.key==='Enter' || e.key==='Tab') { e.preventDefault(); document.getElementById('return-tracking')?.focus(); }}} />
+                    {editingAsset.outboundTracking && <a href={trackingUrl(editingAsset.outboundTracking)} target="_blank" title={'Track via '+detectCarrier(editingAsset.outboundTracking)} style={{ display:'flex', alignItems:'center', padding:'4px 8px', background:'rgba(59,130,246,0.2)', borderRadius:6, fontSize:11, color:'#60a5fa', textDecoration:'none', whiteSpace:'nowrap' }}>📍 {detectCarrier(editingAsset.outboundTracking)}</a>}
+                  </div>
+                </div>
+                <div>
+                  <label style={{ display:'block', marginBottom:2, fontSize:11, color:'#64748b' }}>Return</label>
+                  <div style={{ display:'flex', gap:4 }}>
+                    <input id="return-tracking" className="input-field" placeholder="Scan or type return #" value={editingAsset.returnTracking||''} onChange={e => setEditingAsset({...editingAsset, returnTracking:e.target.value})} style={{ flex:1, fontSize:12 }} />
+                    {editingAsset.returnTracking && <a href={trackingUrl(editingAsset.returnTracking)} target="_blank" title={'Track via '+detectCarrier(editingAsset.returnTracking)} style={{ display:'flex', alignItems:'center', padding:'4px 8px', background:'rgba(34,197,94,0.2)', borderRadius:6, fontSize:11, color:'#4ade80', textDecoration:'none', whiteSpace:'nowrap' }}>📍 {detectCarrier(editingAsset.returnTracking)}</a>}
+                  </div>
+                </div>
+              </div>
+              {editingAsset.returnStatus === 'delivered' && <div style={{ marginTop:6, padding:'6px 10px', background:'rgba(34,197,94,0.15)', borderRadius:8, fontSize:12, color:'#4ade80' }}>✅ Return delivered — change location to check in</div>}
+            </div>
+            <div style={{ marginBottom:12 }}>
               <label style={{ display:'block', marginBottom:4, fontSize:12, color:'#94a3b8' }}>🔗 Linked Assets <span style={{ color:'#64748b', fontWeight:400 }}>(move together when location changes)</span></label>
               {(editingAsset.linkedAssetIds||[]).length > 0 && <div style={{ display:'flex', flexDirection:'column', gap:4, marginBottom:8 }}>
                 {editingAsset.linkedAssetIds.map(lid => { const la = assets.find(a => a.id === lid); return la ? <div key={lid} style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:'6px 10px', background:'rgba(59,130,246,0.15)', borderRadius:8, fontSize:13 }}>
@@ -2037,6 +2063,14 @@ const AssetManager = ({ user, onLogout }) => {
               </div>
             
             
+            {isAdminRole && <div style={{ marginBottom:20 }}>
+              <label style={{ display:'block', marginBottom:8, fontSize:14, color:'#94a3b8' }}>📦 Default Shipping Location</label>
+              <select className="input-field" value={defaultShippingLocationId} onChange={e => setDefaultShippingLocationId(e.target.value)}>
+                <option value="">None — don't auto-move</option>
+                {locations.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+              </select>
+              <p style={{ fontSize:11, color:'#64748b', marginTop:4 }}>Assets auto-move here when an outbound tracking number is added</p>
+            </div>}
             <button className="btn-secondary" style={{ width:'100%', marginBottom:20 }} onClick={() => { setShowSettings(false); setShowChangePw(true); }}>🔑 Change Password</button>
             
             {/* Quick Actions */}
@@ -2294,7 +2328,16 @@ const AssetManager = ({ user, onLogout }) => {
       {qrScanTarget && <QrScanner onScan={(code) => {
         if (qrScanTarget === 'add') setNewAsset(prev => ({...prev, qrCode: code}));
         else if (qrScanTarget === 'edit') setEditingAsset(prev => ({...prev, qrCode: code}));
-        else if (qrScanTarget === 'search') { setSearchTerm(code); setFilterLocation('all'); setFilterCategory('all'); }
+        else if (qrScanTarget === 'search') {
+          // Find asset by QR code and open edit with tracking focus
+          const matchedAsset = assets.find(a => a.qrCode === code);
+          if (matchedAsset) {
+            loadPhotosForEdit(matchedAsset);
+            setTimeout(() => { document.getElementById('outbound-tracking')?.focus(); }, 300);
+          } else {
+            setSearchTerm(code); setFilterLocation('all'); setFilterCategory('all');
+          }
+        }
         setQrScanTarget(null);
       }} onClose={() => setQrScanTarget(null)} />}
 
