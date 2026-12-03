@@ -145,6 +145,7 @@ const QrScanner = ({ onScan, onClose, scanMode }) => {
   const canvasRef = React.useRef(null);
   const streamRef = React.useRef(null);
   const [error, setError] = React.useState('');
+  const isTrackingScan = scanMode === 'outbound-tracking' || scanMode === 'return-tracking';
 
   React.useEffect(() => {
     let cancelled = false;
@@ -228,8 +229,46 @@ const QrScanner = ({ onScan, onClose, scanMode }) => {
     error ? React.createElement('p', { style: { color:'#f87171', padding:20, textAlign:'center', fontSize:15 } }, error)
     : React.createElement('div', { style: { position:'relative', width:'100%', maxWidth:500 } },
         React.createElement('video', { ref: videoRef, style: { width:'100%' }, playsInline: true, muted: true, autoPlay: true }),
-        React.createElement('div', { style: { position:'absolute', top:'50%', left:'50%', transform:'translate(-50%,-50%)', width:220, height:220, border:'3px solid #ffd700', borderRadius:16, boxShadow:'0 0 0 9999px rgba(0,0,0,0.5)' } }),
-        React.createElement('p', { style: { position:'absolute', bottom:20, left:0, right:0, textAlign:'center', color:'rgba(255,255,255,0.7)', fontSize:13 } }, 'Point camera at QR code or barcode')
+        React.createElement('div', { style: { position:'absolute', top:'50%', left:'50%', transform:'translate(-50%,-50%)', width: isTrackingScan ? 300 : 220, height: isTrackingScan ? 140 : 220, border:'3px solid #ffd700', borderRadius:16, boxShadow:'0 0 0 9999px rgba(0,0,0,0.5)' } }),
+        React.createElement('div', { style: { position:'absolute', bottom:16, left:0, right:0, textAlign:'center', display:'flex', flexDirection:'column', alignItems:'center', gap:10 } },
+          React.createElement('p', { style: { color:'rgba(255,255,255,0.7)', fontSize:13 } }, isTrackingScan ? 'Point camera at tracking barcode' : 'Point camera at QR code or barcode'),
+          isTrackingScan && React.createElement('label', { style: { background:'rgba(255,215,0,0.9)', color:'#000', padding:'10px 24px', borderRadius:12, fontSize:14, fontWeight:600, cursor:'pointer' } },
+            '📸 Take Photo to Scan',
+            React.createElement('input', { type:'file', accept:'image/*', capture:'environment', style:{display:'none'}, onChange: (e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              const reader = new FileReader();
+              reader.onload = (ev) => {
+                const img = new Image();
+                img.onload = () => {
+                  const c = document.createElement('canvas');
+                  c.width = img.width; c.height = img.height;
+                  c.getContext('2d').drawImage(img, 0, 0);
+                  // Try BarcodeDetector first
+                  if (typeof BarcodeDetector !== 'undefined') {
+                    try {
+                      new BarcodeDetector({ formats:['code_128','code_39','qr_code','ean_13','upc_a'] }).detect(c).then(barcodes => {
+                        const match = barcodes.find(b => isTrackingNumber(b.rawValue));
+                        if (match) { if(streamRef.current) streamRef.current.getTracks().forEach(t=>t.stop()); onScan(match.rawValue); }
+                        else if (barcodes.length > 0) { if(streamRef.current) streamRef.current.getTracks().forEach(t=>t.stop()); onScan(barcodes[0].rawValue); }
+                        else { tryQuaggaPhoto(c); }
+                      });
+                    } catch(e) { tryQuaggaPhoto(c); }
+                  } else { tryQuaggaPhoto(c); }
+                };
+                img.src = ev.target.result;
+              };
+              reader.readAsDataURL(file);
+              function tryQuaggaPhoto(canvas) {
+                if (typeof Quagga === 'undefined') return;
+                Quagga.decodeSingle({ src: canvas.toDataURL('image/png'), numOfWorkers: 0, locate: true, locator: { halfSample: false, patchSize: 'large' }, decoder: { readers:['code_128_reader','code_39_reader','ean_reader','upc_reader'] } }, function(result) {
+                  if (result && result.codeResult && result.codeResult.code) { if(streamRef.current) streamRef.current.getTracks().forEach(t=>t.stop()); onScan(result.codeResult.code); }
+                  else { alert('Could not read barcode. Try holding the camera closer and straighter.'); }
+                });
+              }
+            }})
+          )
+        )
       )
   );
 };
