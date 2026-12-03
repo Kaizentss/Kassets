@@ -84,31 +84,86 @@ def init_browser():
         log.info('Navigated to PirateShip — checking login...')
         time.sleep(3)
 
-        # Auto-login if credentials are saved and we're on the login page
+        # Auto-login if credentials are saved
         try:
+            config = load_config()  # Reload in case settings changed
             ps_email = config.get('pirateship_email', '')
             ps_pass = config.get('pirateship_password', '')
-            if ps_email and ps_pass and ('login' in driver.current_url.lower() or 'log-in' in driver.current_url.lower() or 'sign' in driver.current_url.lower()):
-                log.info('Login page detected — auto-logging in...')
+
+            # Check if we need to login by looking for login form elements
+            needs_login = False
+            try:
+                driver.find_element(By.CSS_SELECTOR, 'input[type="password"]')
+                needs_login = True
+            except:
+                pass
+
+            if not needs_login:
                 try:
-                    email_field = driver.find_element(By.CSS_SELECTOR, 'input[type="email"], input[name="email"], input[placeholder*="email" i]')
-                    safe_clear_and_type(email_field, ps_email)
+                    page_text = driver.page_source.lower()
+                    if 'log me in' in page_text or 'log in' in page_text or 'sign in' in page_text or 'create a free account' in page_text:
+                        needs_login = True
+                except:
+                    pass
+
+            if needs_login and ps_email and ps_pass:
+                log.info('Login page detected - auto-logging in...')
+                try:
+                    # Try email field
+                    email_fields = driver.find_elements(By.CSS_SELECTOR, 'input[type="email"], input[type="text"]')
+                    for ef in email_fields:
+                        if ef.is_displayed():
+                            safe_clear_and_type(ef, ps_email)
+                            break
                     time.sleep(0.5)
-                    pass_field = driver.find_element(By.CSS_SELECTOR, 'input[type="password"]')
-                    safe_clear_and_type(pass_field, ps_pass)
+
+                    # Password field
+                    pass_fields = driver.find_elements(By.CSS_SELECTOR, 'input[type="password"]')
+                    for pf in pass_fields:
+                        if pf.is_displayed():
+                            safe_clear_and_type(pf, ps_pass)
+                            break
                     time.sleep(0.5)
-                    login_btn = driver.find_element(By.CSS_SELECTOR, 'button[type="submit"], input[type="submit"]')
-                    login_btn.click()
-                    time.sleep(3)
-                    log.info('Auto-login submitted')
+
+                    # Check "Stay signed in"
+                    try:
+                        checkboxes = driver.find_elements(By.CSS_SELECTOR, 'input[type="checkbox"]')
+                        for cb in checkboxes:
+                            if not cb.is_selected():
+                                cb.click()
+                                log.info('Checked "Stay signed in"')
+                                break
+                    except:
+                        pass
+                    time.sleep(0.3)
+
+                    # Find and click login button ("Yarrrr, log me in")
+                    buttons = driver.find_elements(By.CSS_SELECTOR, 'button, input[type="submit"], a')
+                    for btn in buttons:
+                        btn_text = btn.text.lower()
+                        if 'log' in btn_text or 'sign' in btn_text or 'yarr' in btn_text:
+                            btn.click()
+                            break
+
+                    time.sleep(5)
+                    log.info('Auto-login submitted - checking result...')
+
+                    # Verify login worked
+                    try:
+                        driver.find_element(By.CSS_SELECTOR, 'input[type="password"]')
+                        log.warning('Still on login page - credentials may be wrong')
+                    except:
+                        log.info('Login successful!')
+
                 except Exception as le:
-                    log.warning(f'Auto-login failed — log in manually: {le}')
-            elif 'ship' in driver.current_url.lower():
-                log.info('Already logged into PirateShip')
+                    log.warning(f'Auto-login failed - log in manually: {le}')
+            elif needs_login:
+                log.info('Login page detected but no credentials saved - log in manually')
+                log.info('Set PirateShip email/password in Settings tab')
             else:
-                log.info('Log into PirateShip if needed')
-        except:
-            pass
+                log.info('Already logged into PirateShip')
+        except Exception as e:
+            log.warning(f'Login check error: {e}')
 
         return True
     except Exception as e:
