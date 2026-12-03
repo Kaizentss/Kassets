@@ -19,6 +19,13 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_FILE = os.path.join(SCRIPT_DIR, 'config.json')
 LOG_FILE = os.path.join(SCRIPT_DIR, 'bot.log')
 
+# Fix Windows taskbar icon — without this, it shows the Python icon
+try:
+    import ctypes
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('kassets.pirateship.bot')
+except:
+    pass
+
 class BotGUI:
     def __init__(self, root):
         self.root = root
