@@ -112,6 +112,61 @@ module.exports = (db) => {
     }
   });
 
+  // PIN-based login
+  router.post('/auth/pin-login', (req, res) => {
+    try {
+      const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.ip || req.connection?.remoteAddress || 'unknown';
+      const now = Date.now();
+      if (!loginAttempts[ip]) loginAttempts[ip] = [];
+      loginAttempts[ip] = loginAttempts[ip].filter(t => now - t < RATE_LIMIT_WINDOW);
+      if (loginAttempts[ip].length >= MAX_ATTEMPTS) {
+        return res.status(429).json({ error: 'Too many failed attempts. Try again in 15 minutes.' });
+      }
+      const { pin } = req.body;
+      if (!pin || !/^\d{4}$/.test(pin)) return res.status(400).json({ error: 'Enter a 4-digit PIN' });
+
+      const matchedUser = db.getUserByPin(pin);
+      if (!matchedUser) {
+        loginAttempts[ip].push(now);
+        return res.status(401).json({ error: 'Invalid PIN' });
+      }
+
+      delete loginAttempts[ip];
+
+      if (matchedUser.company_id) {
+        const company = db.getCompany(matchedUser.company_id);
+        if (!company || !company.is_active) {
+          return res.status(401).json({ error: 'Company account is inactive' });
+        }
+      }
+
+      const tokenPayload = {
+        id: matchedUser.id,
+        username: matchedUser.username,
+        role: matchedUser.role,
+        displayName: matchedUser.display_name,
+        companyId: matchedUser.company_id
+      };
+
+      const token = jwt.sign(tokenPayload, JWT_SECRET, { expiresIn: '7d' });
+      const company = matchedUser.company_id ? db.getCompany(matchedUser.company_id) : null;
+
+      res.json({
+        token,
+        user: {
+          id: matchedUser.id,
+          username: matchedUser.username,
+          displayName: matchedUser.display_name,
+          role: matchedUser.role,
+          companyId: matchedUser.company_id,
+          companyName: company?.name || null
+        }
+      });
+    } catch (e) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+
   router.get('/auth/me', auth, (req, res) => {
     const user = db.getUserById(req.user.id);
     if (!user) return res.status(404).json({ error: 'User not found' });

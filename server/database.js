@@ -412,6 +412,7 @@ module.exports = {
     return filter.map(({ password, ...u }) => u);
   },
   getAllUsers: () => platform.users.map(({ password, ...u }) => u),
+  getUserByPin: (pin) => platform.users.find(u => u.qr_pin === pin && u.is_active !== 0 && u.is_active !== false),
   createUser: (user) => {
     if (platform.users.find(u => u.username === user.username)) {
       throw new Error('Username already exists');
