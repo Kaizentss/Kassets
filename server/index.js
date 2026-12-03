@@ -213,17 +213,12 @@ app.get('/api/download-bot', (req, res) => {
     const decoded = jwt.verify(token, JWT_SECRET);
     if (decoded.role !== 'master_admin' && decoded.role !== 'super_admin') return res.status(403).json({ error: 'Master admin only' });
 
-    const botDir = path.join(__dirname, '../pirateship-bot');
-    if (!fs.existsSync(botDir)) return res.status(404).json({ error: 'Bot files not found' });
+    const zipPath = path.join(__dirname, '../pirateship-bot.zip');
+    if (!fs.existsSync(zipPath)) return res.status(404).json({ error: 'Bot zip not found' });
 
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', 'attachment; filename=kassets-pirateship-bot.zip');
-
-    const archive = archiver('zip', { zlib: { level: 9 } });
-    archive.on('error', (err) => { res.status(500).json({ error: err.message }); });
-    archive.pipe(res);
-    archive.directory(botDir, 'kassets-pirateship-bot');
-    archive.finalize();
+    fs.createReadStream(zipPath).pipe(res);
   } catch (e) {
     if (!res.headersSent) res.status(500).json({ error: e.message });
   }
