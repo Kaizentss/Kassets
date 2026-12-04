@@ -584,7 +584,8 @@ module.exports = (db) => {
     const companyId = getCompanyId(req);
     if (!companyId) return res.json({ status: 'offline', ready: false });
     const settings = db.getSettings(companyId);
-    if (!settings.bot_url) return res.json({ status: 'offline', ready: false });
+    // Bot communicates via heartbeat — check heartbeat data, not bot_url
+    if (!settings.bot_secret && !settings.bot_url) return res.json({ status: 'offline', ready: false });
     const hb = botHeartbeats[companyId];
     const isAlive = hb && (Date.now() - hb.lastSeen < 60000);
     const browserOk = isAlive && hb.browser !== false;
