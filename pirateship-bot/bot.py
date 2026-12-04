@@ -833,6 +833,7 @@ def status():
 def start_heartbeat():
     """Send periodic heartbeat to Kassets server so it knows the bot is alive."""
     def heartbeat_loop():
+        global label_driver
         while True:
             try:
                 cfg = load_config()
