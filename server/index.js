@@ -74,7 +74,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 .footer{padding:16px 24px;text-align:center;font-size:11px;color:#475569;border-top:1px solid rgba(148,163,184,0.08)}
 </style></head><body>
 <div class="card">
-  <div class="header"><h1>\u{1FA99} Kassets</h1><p style="font-size:11px;color:#64748b">Equipment Loan — Shipping Information</p></div>
+  <div class="header"><h1>\u{1FA99} Kassets</h1><p style="font-size:11px;color:#64748b">${loanReq.include_package ? 'Module Service' : 'Equipment Loan'} — Shipping Information</p></div>
   ${loanReq.status === 'ready' ? `<div class="success"><p style="font-size:48px;margin-bottom:16px">✅</p><h2>Information Received</h2><p style="color:#94a3b8;margin-top:8px">Your shipping details have been submitted. We'll ship your equipment soon!</p></div>` : `
   <div class="body">
     <p style="margin-bottom:20px;color:#94a3b8;font-size:14px">Please provide your shipping address for: <strong style="color:#e2e8f0">${esc(asset?.name || 'Equipment')}</strong></p>
