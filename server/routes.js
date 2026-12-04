@@ -581,15 +581,20 @@ module.exports = (db) => {
   });
 
   router.get('/bot/health', auth, (req, res) => {
-    const companyId = getCompanyId(req);
-    if (!companyId) return res.json({ status: 'offline', ready: false });
-    const settings = db.getSettings(companyId);
-    // Bot communicates via heartbeat — check heartbeat data, not bot_url
-    if (!settings.bot_secret && !settings.bot_url) return res.json({ status: 'offline', ready: false });
-    const hb = botHeartbeats[companyId];
-    const isAlive = hb && (Date.now() - hb.lastSeen < 60000);
-    const browserOk = isAlive && hb.browser !== false;
-    res.json({ status: browserOk ? 'ready' : (isAlive ? 'running' : 'offline'), ready: browserOk, browser: browserOk, botVersion: hb ? hb.version : null });
+    try {
+      const companyId = getCompanyId(req);
+      if (!companyId) return res.json({ status: 'offline', ready: false });
+      const settings = db.getSettings(companyId) || {};
+      // Bot communicates via heartbeat — check heartbeat data, not bot_url
+      if (!settings.bot_secret && !settings.bot_url) return res.json({ status: 'offline', ready: false });
+      const hb = botHeartbeats[companyId];
+      const isAlive = hb && (Date.now() - hb.lastSeen < 60000);
+      const browserOk = isAlive && hb.browser !== false;
+      res.json({ status: browserOk ? 'ready' : (isAlive ? 'running' : 'offline'), ready: browserOk, browser: browserOk, botVersion: hb ? hb.version : null });
+    } catch (e) {
+      console.error('Bot health error:', e);
+      res.json({ status: 'offline', ready: false, error: e.message });
+    }
   });
 
   router.get('/settings', auth, (req, res) => {
