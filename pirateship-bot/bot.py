@@ -83,7 +83,7 @@ def get_or_create_browser():
         pass
     try:
         _sp.run(['taskkill', '/f', '/im', 'chrome.exe'], capture_output=True)
-        time.sleep(1)
+        time.sleep(3)  # Give Windows time to release profile locks
         log.info('Killed existing Chrome processes')
     except:
         pass
@@ -942,34 +942,45 @@ if __name__ == '__main__':
  =============================================
     """)
 
-    # Open Chrome and navigate to PirateShip on startup
-    try:
-        drv = get_or_create_browser()
-        drv.get('https://ship.pirateship.com/ship')
-        log.info('Chrome opened — navigating to PirateShip...')
-        time.sleep(3)
-
-        # Check if login is needed
+    # Open Chrome and navigate to PirateShip on startup — retry up to 3 times
+    chrome_ok = False
+    for attempt in range(1, 4):
         try:
-            drv.find_element(By.CSS_SELECTOR, 'input[type="password"]')
-            log.info('Login page detected — log in manually in the Chrome window')
-            log.info('Chrome will stay open. Once logged in, the bot is ready.')
-        except:
-            log.info('Already logged into PirateShip — ready for labels!')
+            log.info(f'Opening Chrome (attempt {attempt}/3)...')
+            drv = get_or_create_browser()
+            drv.get('https://ship.pirateship.com/ship')
+            log.info('Chrome opened — navigating to PirateShip...')
+            time.sleep(3)
 
-        # Dismiss cookie banner
-        try:
-            cookie_btns = drv.find_elements(By.XPATH,
-                "//button[contains(text(),'Reject')] | //button[contains(text(),'Close Cookie')] | //button[contains(text(),'Accept')]")
-            for btn in cookie_btns:
-                if btn.is_displayed():
-                    btn.click()
-                    break
-        except:
-            pass
-    except Exception as e:
-        log.warning(f'Could not open Chrome on startup: {e}')
-        log.info('Chrome will open on first Create Label request instead.')
+            # Check if login is needed
+            try:
+                drv.find_element(By.CSS_SELECTOR, 'input[type="password"]')
+                log.info('Login page detected — log in manually in the Chrome window')
+                log.info('Chrome will stay open. Once logged in, the bot is ready.')
+            except:
+                log.info('Already logged into PirateShip — ready for labels!')
+
+            # Dismiss cookie banner
+            try:
+                cookie_btns = drv.find_elements(By.XPATH,
+                    "//button[contains(text(),'Reject')] | //button[contains(text(),'Close Cookie')] | //button[contains(text(),'Accept')]")
+                for btn in cookie_btns:
+                    if btn.is_displayed():
+                        btn.click()
+                        break
+            except:
+                pass
+            chrome_ok = True
+            break
+        except Exception as e:
+            log.error(f'Chrome attempt {attempt} failed: {e}')
+            import traceback
+            log.error(traceback.format_exc())
+            if attempt < 3:
+                log.info(f'Waiting {attempt * 3} seconds before retry...')
+                time.sleep(attempt * 3)
+    if not chrome_ok:
+        log.warning('All Chrome attempts failed — Chrome will open on first Create Label request instead.')
 
     port = config.get('bot_port', 5555)
     start_heartbeat()
