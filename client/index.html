@@ -1084,6 +1084,7 @@ const AssetManager = ({ user, onLogout }) => {
   const [labelCreated, setLabelCreated] = useState(false); // true after a successful Create Label
   const [pkgPrompt, setPkgPrompt] = useState(null); // null | { resolve: fn } — custom confirm for package dimensions
   const [linkCopied, setLinkCopied] = useState(null); // null | { link } — custom link copied modal
+  const [resetProgress, setResetProgress] = useState(null); // null | { pct, msg, done, success, error }
   const [returnAddress, setReturnAddress] = useState({ name:'', company:'', address:'', address2:'', city:'', state:'', zipcode:'', phone:'', email:'' });
   const checkBotStatus = async () => {
     try {
@@ -1639,12 +1640,8 @@ const AssetManager = ({ user, onLogout }) => {
             🏴‍☠️ {botStatus==='ready'?(botVersion && botVersion !== KASSETS_VERSION ? 'Bot v'+botVersion+' ⚠️':'Bot Ready'):botStatus==='online'?'Bot Starting':botStatus==='offline'?'Bot Offline':'...'}
           </span>}
           {(botUrl || botSecret) && isAdminRole && <button title="Reset Bot" style={{ padding:'4px 8px', fontSize:11, background:'rgba(239,68,68,0.1)', border:'1px solid rgba(239,68,68,0.3)', color:'#f87171', borderRadius:6, cursor:'pointer', fontWeight:600 }} onClick={async () => {
-            if (!confirm('Reset the PirateShip bot? This will kill Chrome and reopen it.')) return;
-            try {
-              const r = await api('/bot/reset', { method:'POST' });
-              alert(r.message || 'Reset command sent!');
-              setTimeout(() => checkBotStatus(botUrl), 5000);
-            } catch(e) { alert('⚠️ ' + (e.message || 'Could not reset bot.')); }
+            if (resetProgress) return;
+            setResetProgress({ pct:0, msg:'Confirm reset?', confirm:true });
           }}>🔄</button>}
           <button className="btn-secondary" style={{ padding:'8px 12px', fontSize:12 }} onClick={() => setShowSettings(true)}>⚙️</button>
           {canEditData && <button className="btn-primary" style={{ padding:'8px 16px', fontSize:12 }} onClick={() => setShowAddAsset(true)}>+ Asset</button>}
@@ -2504,6 +2501,64 @@ const AssetManager = ({ user, onLogout }) => {
               <p style={{ color:'#e2e8f0', fontSize:13, lineHeight:1.5, margin:0 }}>Fill this out and we'll provide you a shipping label to ship your module to us. Let us know once it's completed and sent. We'll send you a label shortly.</p>
             </div>
             <button onClick={() => setLinkCopied(null)} style={{ padding:'12px 40px', fontSize:14, fontWeight:600, background:'linear-gradient(135deg,#ffd700,#d4a000)', border:'none', color:'#0f172a', borderRadius:10, cursor:'pointer' }}>OK</button>
+          </div>
+        </div>
+      )}
+
+      {/* Bot Reset Progress Modal */}
+      {resetProgress && (
+        <div className="modal-overlay" style={{ zIndex:3000 }} onClick={() => { if (resetProgress.done || resetProgress.confirm) setResetProgress(null); }}>
+          <div onClick={e => e.stopPropagation()} style={{ background:'#1e293b', border:'1px solid rgba(148,163,184,0.2)', borderRadius:16, padding:32, maxWidth:420, width:'90%', textAlign:'center', boxShadow:'0 20px 60px rgba(0,0,0,0.5)' }}>
+            {resetProgress.confirm ? (
+              React.createElement(React.Fragment, null,
+                React.createElement('div', { style:{ fontSize:36, marginBottom:12 } }, '🔄'),
+                React.createElement('h3', { style:{ color:'#e2e8f0', marginBottom:12, fontSize:16 } }, 'Reset PirateShip Bot?'),
+                React.createElement('p', { style:{ color:'#94a3b8', fontSize:13, marginBottom:24, lineHeight:1.5 } }, 'This will kill Chrome and reopen it. The bot will be temporarily unavailable during the reset.'),
+                React.createElement('div', { style:{ display:'flex', gap:12, justifyContent:'center' } },
+                  React.createElement('button', { onClick:() => setResetProgress(null), style:{ padding:'12px 32px', fontSize:14, fontWeight:600, background:'rgba(100,116,139,0.2)', border:'2px solid #64748b', color:'#94a3b8', borderRadius:10, cursor:'pointer' } }, 'Cancel'),
+                  React.createElement('button', { onClick:async () => {
+                    setResetProgress({ pct:5, msg:'Sending reset command...' });
+                    try {
+                      await api('/bot/reset', { method:'POST' });
+                      setResetProgress({ pct:15, msg:'Reset command sent. Waiting for bot...' });
+                      let tries = 0;
+                      const maxTries = 30;
+                      const poll = setInterval(async () => {
+                        tries++;
+                        const progress = Math.min(90, 15 + (tries / maxTries) * 75);
+                        const msgs = ['Killing Chrome...', 'Restarting browser...', 'Waiting for Chrome to open...', 'Initializing bot...', 'Almost ready...'];
+                        const msgIdx = Math.min(msgs.length - 1, Math.floor(tries / 6));
+                        setResetProgress({ pct:progress, msg:msgs[msgIdx] });
+                        try {
+                          const h = await api('/bot/health');
+                          if (h.status === 'running' && h.browser) {
+                            clearInterval(poll);
+                            setResetProgress({ pct:100, msg:'Bot is back online!', done:true, success:true });
+                            setBotStatus('ready');
+                          }
+                        } catch(e) {}
+                        if (tries >= maxTries) {
+                          clearInterval(poll);
+                          setResetProgress({ pct:100, msg:'Reset sent but bot hasn\'t confirmed yet. Check back shortly.', done:true, success:false });
+                        }
+                      }, 2000);
+                    } catch(e) {
+                      setResetProgress({ pct:100, msg:e.message || 'Could not send reset command.', done:true, error:true });
+                    }
+                  }, style:{ padding:'12px 32px', fontSize:14, fontWeight:600, background:'rgba(239,68,68,0.2)', border:'2px solid #ef4444', color:'#f87171', borderRadius:10, cursor:'pointer' } }, 'Reset')
+                )
+              )
+            ) : (
+              React.createElement(React.Fragment, null,
+                React.createElement('div', { style:{ fontSize:36, marginBottom:12 } }, resetProgress.done ? (resetProgress.success ? '✅' : resetProgress.error ? '❌' : '⚠️') : '🔄'),
+                React.createElement('h3', { style:{ color: resetProgress.done ? (resetProgress.success ? '#4ade80' : resetProgress.error ? '#f87171' : '#fbbf24') : '#e2e8f0', marginBottom:16, fontSize:16 } }, resetProgress.msg),
+                !resetProgress.done && React.createElement('div', { style:{ width:'100%', height:8, background:'rgba(15,23,42,0.8)', borderRadius:4, overflow:'hidden', marginBottom:8 } },
+                  React.createElement('div', { style:{ width:resetProgress.pct+'%', height:'100%', background:'linear-gradient(90deg,#ef4444,#f97316,#4ade80)', borderRadius:4, transition:'width 0.5s ease' } })
+                ),
+                !resetProgress.done && React.createElement('p', { style:{ color:'#64748b', fontSize:12, marginTop:8 } }, Math.round(resetProgress.pct) + '%'),
+                resetProgress.done && React.createElement('button', { onClick:() => { setResetProgress(null); checkBotStatus(); }, style:{ marginTop:16, padding:'12px 40px', fontSize:14, fontWeight:600, background:'linear-gradient(135deg,#ffd700,#d4a000)', border:'none', color:'#0f172a', borderRadius:10, cursor:'pointer' } }, 'OK')
+              )
+            )}
           </div>
         </div>
       )}
