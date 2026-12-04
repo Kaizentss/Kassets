@@ -1150,6 +1150,10 @@ module.exports = (db) => {
       if (!asset) return res.status(404).json({ error: 'Asset not found' });
       const userName = req.user.displayName || req.user.username;
       const loanReq = db.createLoanRequest(assetId, companyId, userName);
+      // Store includePackage flag on the loan request
+      if (req.body && req.body.includePackage) {
+        db.updateLoanRequest(loanReq.token, { include_package: true });
+      }
       db.addNote(assetId, `📋 LOAN REQUEST: Link created by ${userName} — awaiting shipping info`, userName);
       res.json(loanReq);
     } catch (e) {
@@ -1188,10 +1192,20 @@ module.exports = (db) => {
     try {
       const loanReq = db.getLoanRequest(req.params.token);
       if (!loanReq) return res.status(404).json({ error: 'Request not found' });
-      const { name, email, phone, company, address, address2, city, state, zipcode, country } = req.body;
+      const { name, email, phone, company, address, address2, city, state, zipcode, country, pkg_length, pkg_width, pkg_height, pkg_weight_lbs, pkg_weight_oz } = req.body;
       if (!name || !address || !city || !state || !zipcode) return res.status(400).json({ error: 'Name, address, city, state, and ZIP are required' });
       const shipTo = { name: sanitizeStr(name, 200), email: sanitizeStr(email || '', 200), phone: sanitizeStr(phone || '', 30), company: sanitizeStr(company || '', 200), address: sanitizeStr(address, 300), address2: sanitizeStr(address2 || '', 200), city: sanitizeStr(city, 100), state: sanitizeStr(state, 50), zipcode: sanitizeStr(zipcode, 20), country: sanitizeStr(country || 'United States', 100) };
       db.updateLoanRequest(req.params.token, { ship_to: shipTo, status: 'ready', filled_at: new Date().toISOString() });
+      // Save package dimensions to the asset if provided
+      if (pkg_length || pkg_width || pkg_height || pkg_weight_lbs) {
+        const pkgUpdates = {};
+        if (pkg_length) pkgUpdates.pkg_length = sanitizeStr(pkg_length, 10);
+        if (pkg_width) pkgUpdates.pkg_width = sanitizeStr(pkg_width, 10);
+        if (pkg_height) pkgUpdates.pkg_height = sanitizeStr(pkg_height, 10);
+        if (pkg_weight_lbs) pkgUpdates.pkg_weight_lbs = sanitizeStr(pkg_weight_lbs, 10);
+        if (pkg_weight_oz) pkgUpdates.pkg_weight_oz = sanitizeStr(pkg_weight_oz, 10);
+        db.updateAsset(loanReq.asset_id, pkgUpdates);
+      }
       db.addNote(loanReq.asset_id, `✅ LOAN INFO RECEIVED: ${shipTo.name}${shipTo.company ? ' ('+shipTo.company+')' : ''}, ${shipTo.city}, ${shipTo.state} ${shipTo.zipcode}`, 'System');
       res.json({ message: 'Shipping information saved!' });
     } catch (e) {

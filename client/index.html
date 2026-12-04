@@ -2197,7 +2197,12 @@ const AssetManager = ({ user, onLogout }) => {
               <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
                 <button type="button" className="btn-secondary" style={{ padding:'8px 14px', fontSize:12 }} onClick={async () => {
                   try {
-                    const lr = await api('/assets/'+editingAsset.id+'/loan-request', { method:'POST' });
+                    let includePkg = false;
+                    const hasPkg = editingAsset.pkgLength && editingAsset.pkgWidth && editingAsset.pkgHeight && editingAsset.pkgWeightLbs;
+                    if (!hasPkg) {
+                      includePkg = confirm('No package dimensions saved for this asset.\n\nWould you like to ask the client for package dimensions and approximate weight on the form?');
+                    }
+                    const lr = await api('/assets/'+editingAsset.id+'/loan-request', { method:'POST', body:JSON.stringify({ includePackage: includePkg }) });
                     const link = window.location.origin + '/loan/' + lr.token;
                     await navigator.clipboard.writeText(link);
                     setEditingAsset(prev => ({...prev, _loanStatus:'pending'}));

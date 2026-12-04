@@ -95,6 +95,17 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
         <div class="field"><label>ZIP *</label><input name="zipcode" required placeholder="ZIP Code" /></div>
       </div>
       <div class="field"><label>Country</label><select name="country"><option value="United States">United States</option><option value="Canada">Canada</option></select></div>
+      ${loanReq.include_package ? `
+      <p style="margin:16px 0 12px;color:#94a3b8;font-size:13px;border-top:1px solid rgba(148,163,184,0.1);padding-top:16px">📦 Package Information</p>
+      <div class="row3">
+        <div class="field"><label>Length (in)</label><input name="pkg_length" type="number" min="0" placeholder="L" /></div>
+        <div class="field"><label>Width (in)</label><input name="pkg_width" type="number" min="0" placeholder="W" /></div>
+        <div class="field"><label>Height (in)</label><input name="pkg_height" type="number" min="0" placeholder="H" /></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>Weight (lbs)</label><input name="pkg_weight_lbs" type="number" min="0" placeholder="Pounds" /></div>
+        <div class="field"><label>Weight (oz)</label><input name="pkg_weight_oz" type="number" min="0" placeholder="Ounces" /></div>
+      </div>` : ''}
       <button type="submit" class="submit-btn" id="submit-btn">Send Shipping Info</button>
       <p id="error-msg" style="color:#f87171;margin-top:12px;text-align:center;display:none"></p>
     </form>
