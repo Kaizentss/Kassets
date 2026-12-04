@@ -103,9 +103,10 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
         <div class="field"><label>Height (in)</label><input name="pkg_height" type="number" min="0" placeholder="H" /></div>
       </div>
       <div class="row">
-        <div class="field"><label>Weight (lbs)</label><input name="pkg_weight_lbs" type="number" min="0" placeholder="Pounds" /></div>
-        <div class="field"><label>Weight (oz)</label><input name="pkg_weight_oz" type="number" min="0" placeholder="Ounces" /></div>
-      </div>` : ''}
+        <div class="field"><label>Approximate Weight (lbs)</label><input name="pkg_weight_lbs" type="number" min="0" placeholder="Pounds" /></div>
+        <div class="field"><label>Oz</label><input name="pkg_weight_oz" type="number" min="0" placeholder="Ounces" /></div>
+      </div>
+      <p style="font-size:11px;color:#64748b;margin-top:-8px">If you don't have a scale, an approximate weight is fine.</p>` : ''}
       <button type="submit" class="submit-btn" id="submit-btn">Send Shipping Info</button>
       <p id="error-msg" style="color:#f87171;margin-top:12px;text-align:center;display:none"></p>
     </form>
