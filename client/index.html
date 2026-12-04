@@ -1024,10 +1024,13 @@ const AssetManager = ({ user, onLogout }) => {
     setLoadingAction('Loading asset...');
     try {
       const photos = await api('/assets/'+asset.id+'/photos');
-      setEditingAsset({ ...asset, photos }); setEditOriginal({ ...asset }); setLinkSearch(''); setLinkResults([]);
+      const _showTracking = !!(asset.outboundTracking || asset.returnTracking);
+      const _showLinked = (asset.linkedAssetIds||[]).length > 0;
+      const _showPkg = !!(asset.pkgLength || asset.pkgWidth || asset.pkgHeight || asset.pkgWeightLbs || asset.pkgWeightOz);
+      setEditingAsset({ ...asset, photos, _showTracking, _showLinked, _showPkg, _showLoan:false }); setEditOriginal({ ...asset }); setLinkSearch(''); setLinkResults([]);
       // Load latest loan request status
-      try { const lrs = await api('/assets/'+asset.id+'/loan-requests'); const ready = lrs.find(r => r.status === 'ready'); if (ready && ready.ship_to) setEditingAsset(prev => ({...prev, _loanStatus:'ready', _loanShipTo:ready.ship_to})); else if (lrs.find(r => r.status === 'pending')) setEditingAsset(prev => ({...prev, _loanStatus:'pending'})); } catch(e) {}
-    } catch(e) { setEditingAsset({ ...asset, photos: [] }); setEditOriginal({ ...asset }); setLinkSearch(''); setLinkResults([]); }
+      try { const lrs = await api('/assets/'+asset.id+'/loan-requests'); const ready = lrs.find(r => r.status === 'ready'); if (ready && ready.ship_to) setEditingAsset(prev => ({...prev, _loanStatus:'ready', _loanShipTo:ready.ship_to, _showLoan:true})); else if (lrs.find(r => r.status === 'pending')) setEditingAsset(prev => ({...prev, _loanStatus:'pending', _showLoan:true})); } catch(e) {}
+    } catch(e) { setEditingAsset({ ...asset, photos: [], _showTracking:false, _showLinked:false, _showPkg:false, _showLoan:false }); setEditOriginal({ ...asset }); setLinkSearch(''); setLinkResults([]); }
     setLoadingAction('');
   };
   const [showAuditLog, setShowAuditLog] = useState(false);
@@ -2103,9 +2106,12 @@ const AssetManager = ({ user, onLogout }) => {
                 </label>
               )}
             </div>
-            <div style={{ marginBottom:12 }}>
-              <label style={{ display:'block', marginBottom:4, fontSize:12, color:'#94a3b8' }}>📦 Shipping Tracking</label>
-              <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
+            {(() => { const hasTracking = !!(editingAsset.outboundTracking || editingAsset.returnTracking); return <div style={{ marginBottom:12 }}>
+              <label style={{ display:'flex', alignItems:'center', gap:6, marginBottom:4, fontSize:12, color:'#94a3b8', cursor:'pointer', userSelect:'none' }} onClick={() => setEditingAsset(prev => ({...prev, _showTracking:!prev._showTracking}))}>
+                <span style={{ fontSize:10, color:'#64748b', transition:'transform 0.2s', transform:editingAsset._showTracking?'rotate(90deg)':'rotate(0deg)', display:'inline-block' }}>▶</span>
+                📦 Shipping Tracking {hasTracking && <span style={{ color:'#4ade80', fontSize:10 }}>●</span>}
+              </label>
+              {editingAsset._showTracking && <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
                 <div>
                   <label style={{ display:'block', marginBottom:2, fontSize:11, color:'#64748b' }}>Outbound</label>
                   <div style={{ display:'flex', gap:4 }}>
@@ -2122,12 +2128,16 @@ const AssetManager = ({ user, onLogout }) => {
                     {editingAsset.returnTracking && <a href={trackingUrl(editingAsset.returnTracking)} target="_blank" title={'Track via '+detectCarrier(editingAsset.returnTracking)} style={{ display:'flex', alignItems:'center', padding:'4px 8px', background:'rgba(34,197,94,0.2)', borderRadius:6, fontSize:11, color:'#4ade80', textDecoration:'none', whiteSpace:'nowrap' }}>📍 {detectCarrier(editingAsset.returnTracking)}</a>}
                   </div>
                 </div>
-              </div>
-              {editingAsset.returnStatus === 'delivered' && <div style={{ marginTop:6, padding:'6px 10px', background:'rgba(34,197,94,0.15)', borderRadius:8, fontSize:12, color:'#4ade80' }}>✅ Return delivered — change location to check in</div>}
-            </div>
-            <div style={{ marginBottom:12 }}>
-              <label style={{ display:'block', marginBottom:4, fontSize:12, color:'#94a3b8' }}>🔗 Linked Assets <span style={{ color:'#64748b', fontWeight:400 }}>(move together when location changes)</span></label>
-              {(editingAsset.linkedAssetIds||[]).length > 0 && <div style={{ display:'flex', flexDirection:'column', gap:4, marginBottom:8 }}>
+              </div>}
+              {editingAsset._showTracking && editingAsset.returnStatus === 'delivered' && <div style={{ marginTop:6, padding:'6px 10px', background:'rgba(34,197,94,0.15)', borderRadius:8, fontSize:12, color:'#4ade80' }}>✅ Return delivered — change location to check in</div>}
+            </div>; })()}
+            {(() => { const hasLinks = (editingAsset.linkedAssetIds||[]).length > 0; return <div style={{ marginBottom:12 }}>
+              <label style={{ display:'flex', alignItems:'center', gap:6, marginBottom:4, fontSize:12, color:'#94a3b8', cursor:'pointer', userSelect:'none' }} onClick={() => setEditingAsset(prev => ({...prev, _showLinked:!prev._showLinked}))}>
+                <span style={{ fontSize:10, color:'#64748b', transition:'transform 0.2s', transform:editingAsset._showLinked?'rotate(90deg)':'rotate(0deg)', display:'inline-block' }}>▶</span>
+                🔗 Linked Assets <span style={{ color:'#64748b', fontWeight:400 }}>(move together when location changes)</span> {hasLinks && <span style={{ color:'#60a5fa', fontSize:10 }}>({editingAsset.linkedAssetIds.length})</span>}
+              </label>
+              {editingAsset._showLinked && <div>
+              {hasLinks && <div style={{ display:'flex', flexDirection:'column', gap:4, marginBottom:8 }}>
                 {editingAsset.linkedAssetIds.map(lid => { const la = assets.find(a => a.id === lid); return la ? <div key={lid} style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:'6px 10px', background:'rgba(59,130,246,0.15)', borderRadius:8, fontSize:13 }}>
                   <span><strong>{la.name}</strong>{la.serialNumber ? ` • SN: ${la.serialNumber}` : ''} <span style={{ color:'#64748b' }}>({la.category})</span></span>
                   <button type="button" onClick={() => setEditingAsset({...editingAsset, linkedAssetIds: editingAsset.linkedAssetIds.filter(x => x !== lid)})} style={{ background:'none', border:'none', color:'#f87171', cursor:'pointer', fontSize:14, padding:'0 4px' }}>✕</button>
@@ -2141,7 +2151,8 @@ const AssetManager = ({ user, onLogout }) => {
                   <strong>{r.name}</strong>{r.serial_number ? ` • SN: ${r.serial_number}` : ''} <span style={{ color:'#64748b' }}>({r.category} — {r.location_name})</span>
                 </div>)}
               </div>}
-            </div>
+              </div>}
+            </div>; })()}
             <div style={{ marginBottom:12 }}>
               <div style={{ display:'flex', gap:4, marginBottom:4 }}>
                 <button type="button" title="Bold" style={{ padding:'3px 10px', fontSize:13, fontWeight:700, background:'rgba(148,163,184,0.15)', border:'1px solid rgba(148,163,184,0.2)', borderRadius:6, color:'#e2e8f0', cursor:'pointer' }} onClick={() => { const ta=document.getElementById('editDesc'); if(!ta)return; const s=ta.selectionStart,e=ta.selectionEnd,v=editingAsset.description||''; if(s===e){setEditingAsset({...editingAsset,description:v+'****'}); setTimeout(()=>{ta.focus();ta.setSelectionRange(s+2,s+2)},0)} else {setEditingAsset({...editingAsset,description:v.slice(0,s)+'**'+v.slice(s,e)+'**'+v.slice(e)}); setTimeout(()=>{ta.focus();ta.setSelectionRange(s+2,e+2)},0)} }}>B</button>
@@ -2159,19 +2170,26 @@ const AssetManager = ({ user, onLogout }) => {
               <div><label style={{ display:'block', marginBottom:4, fontSize:12, color:'#94a3b8' }}>Quantity</label><input className="input-field" type="number" min="0" value={editingAsset.quantity} onChange={e => setEditingAsset({...editingAsset, quantity:e.target.value})} /></div>
             </div>
             {/* Package Dimensions */}
-            <div style={{ marginBottom:12 }}>
-              <label style={{ display:'block', marginBottom:4, fontSize:12, color:'#94a3b8' }}>📐 Package Dimensions <span style={{ color:'#64748b', fontWeight:400 }}>(for shipping labels)</span></label>
-              <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr 1fr 1fr 1fr', gap:8 }}>
+            {(() => { const hasPkg = !!(editingAsset.pkgLength || editingAsset.pkgWidth || editingAsset.pkgHeight || editingAsset.pkgWeightLbs || editingAsset.pkgWeightOz); return <div style={{ marginBottom:12 }}>
+              <label style={{ display:'flex', alignItems:'center', gap:6, marginBottom:4, fontSize:12, color:'#94a3b8', cursor:'pointer', userSelect:'none' }} onClick={() => setEditingAsset(prev => ({...prev, _showPkg:!prev._showPkg}))}>
+                <span style={{ fontSize:10, color:'#64748b', transition:'transform 0.2s', transform:editingAsset._showPkg?'rotate(90deg)':'rotate(0deg)', display:'inline-block' }}>▶</span>
+                📐 Package Dimensions <span style={{ color:'#64748b', fontWeight:400 }}>(for shipping labels)</span> {hasPkg && <span style={{ color:'#4ade80', fontSize:10 }}>●</span>}
+              </label>
+              {editingAsset._showPkg && <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr 1fr 1fr 1fr', gap:8 }}>
                 <div><label style={{ fontSize:10, color:'#64748b' }}>Length</label><input className="input-field" type="number" min="0" placeholder="L" value={editingAsset.pkgLength||''} onChange={e => setEditingAsset({...editingAsset, pkgLength:e.target.value})} style={{ fontSize:13 }} /></div>
                 <div><label style={{ fontSize:10, color:'#64748b' }}>Width</label><input className="input-field" type="number" min="0" placeholder="W" value={editingAsset.pkgWidth||''} onChange={e => setEditingAsset({...editingAsset, pkgWidth:e.target.value})} style={{ fontSize:13 }} /></div>
                 <div><label style={{ fontSize:10, color:'#64748b' }}>Height</label><input className="input-field" type="number" min="0" placeholder="H" value={editingAsset.pkgHeight||''} onChange={e => setEditingAsset({...editingAsset, pkgHeight:e.target.value})} style={{ fontSize:13 }} /></div>
                 <div><label style={{ fontSize:10, color:'#64748b' }}>Lbs</label><input className="input-field" type="number" min="0" placeholder="lbs" value={editingAsset.pkgWeightLbs||''} onChange={e => setEditingAsset({...editingAsset, pkgWeightLbs:e.target.value})} style={{ fontSize:13 }} /></div>
                 <div><label style={{ fontSize:10, color:'#64748b' }}>Oz</label><input className="input-field" type="number" min="0" placeholder="oz" value={editingAsset.pkgWeightOz||''} onChange={e => setEditingAsset({...editingAsset, pkgWeightOz:e.target.value})} style={{ fontSize:13 }} /></div>
-              </div>
-            </div>
+              </div>}
+            </div>; })()}
             {/* Loan Request */}
             {canEditData && <div style={{ marginBottom:12 }}>
-              <label style={{ display:'block', marginBottom:4, fontSize:12, color:'#94a3b8' }}>📋 Loan / Shipping {editingAsset._loanStatus === 'ready' ? <span style={{ color:'#4ade80', fontWeight:600 }}>✅ Info Received</span> : editingAsset._loanStatus === 'pending' ? <span style={{ color:'#fbbf24', fontWeight:600 }}>⏳ Awaiting Response</span> : ''}</label>
+              <label style={{ display:'flex', alignItems:'center', gap:6, marginBottom:4, fontSize:12, color:'#94a3b8', cursor:'pointer', userSelect:'none' }} onClick={() => setEditingAsset(prev => ({...prev, _showLoan:!prev._showLoan}))}>
+                <span style={{ fontSize:10, color:'#64748b', transition:'transform 0.2s', transform:editingAsset._showLoan?'rotate(90deg)':'rotate(0deg)', display:'inline-block' }}>▶</span>
+                📋 Loan / Shipping {editingAsset._loanStatus === 'ready' ? <span style={{ color:'#4ade80', fontWeight:600 }}>✅ Info Received</span> : editingAsset._loanStatus === 'pending' ? <span style={{ color:'#fbbf24', fontWeight:600 }}>⏳ Awaiting Response</span> : ''}
+              </label>
+              {editingAsset._showLoan && <div>
               {editingAsset._loanStatus === 'ready' && editingAsset._loanShipTo && (() => {
                 const s = editingAsset._loanShipTo;
                 const copyBtn = (text, label) => React.createElement('button', { type:'button', title:'Copy '+label, onClick: async (e) => { try { await navigator.clipboard.writeText(text); const btn = e.currentTarget; btn.textContent='✓'; setTimeout(()=>btn.textContent='📋',800); } catch(err){} }, style:{ background:'none', border:'none', color:'#64748b', cursor:'pointer', fontSize:11, padding:'0 2px', marginLeft:4, opacity:0.7 } }, '📋');
@@ -2295,6 +2313,7 @@ const AssetManager = ({ user, onLogout }) => {
                 </div>
                 {labelProgress.done && <button type="button" onClick={() => setLabelProgress(null)} style={{ marginTop:6, background:'none', border:'none', color:'#64748b', cursor:'pointer', fontSize:11 }}>Dismiss</button>}
               </div>}
+            </div>}
             </div>}
             {/* Photos */}
             <div style={{ marginBottom:16 }}>
@@ -2466,6 +2485,20 @@ const AssetManager = ({ user, onLogout }) => {
               {isAdminRole && <button className="btn-secondary" style={{ padding:'12px 16px', fontSize:13, display:'flex', alignItems:'center', gap:8, justifyContent:'center', background:'rgba(239,68,68,0.1)', borderColor:'rgba(239,68,68,0.3)' }} onClick={() => { setShowSettings(false); loadAuditLog(); }}>🔍 Deletion Log</button>}
               {isAdminRole && <button className="btn-secondary" style={{ padding:'12px 16px', fontSize:13, display:'flex', alignItems:'center', gap:8, justifyContent:'center', background:'rgba(139,92,246,0.1)', borderColor:'rgba(139,92,246,0.3)' }} onClick={() => { setShowSettings(false); setShowQrGenerator(true); }}>🏷️ QR Codes</button>}
               {isAdminRole && <label className="btn-secondary" style={{ padding:'12px 16px', fontSize:13, display:'flex', alignItems:'center', gap:8, justifyContent:'center', cursor:'pointer', background:'rgba(34,197,94,0.1)', borderColor:'rgba(34,197,94,0.3)' }}><input type="file" accept=".xlsx,.xls" style={{ display:'none' }} onChange={e => { if(e.target.files[0]){ setShowSettings(false); parseKeylistExcel(e.target.files[0]); } }} />📥 Import Keylist</label>}
+            </div>
+
+            {/* Quick Start Guide */}
+            <div style={{ marginBottom:20 }}>
+              <label style={{ display:'block', marginBottom:8, fontSize:14, color:'#94a3b8' }}>📖 Quick Start Guide</label>
+              <div style={{ background:'rgba(15,23,42,0.5)', borderRadius:12, padding:16, border:'1px solid var(--border-color)' }}>
+                <video controls style={{ width:'100%', borderRadius:8, marginBottom:12, background:'#000' }} preload="metadata">
+                  <source src="/guides/Kassets_Quick_Start_Video.mp4" type="video/mp4" />
+                </video>
+                <div style={{ display:'flex', gap:8 }}>
+                  <a href="/guides/Kassets_Quick_Start_Guide.pdf" download style={{ flex:1, display:'flex', alignItems:'center', justifyContent:'center', gap:6, padding:'10px 16px', fontSize:13, fontWeight:600, background:'rgba(239,68,68,0.1)', border:'1px solid rgba(239,68,68,0.3)', color:'#f87171', borderRadius:8, textDecoration:'none', cursor:'pointer' }}>📄 Download PDF Guide</a>
+                  <a href="/guides/Kassets_Quick_Start_Video.mp4" download style={{ flex:1, display:'flex', alignItems:'center', justifyContent:'center', gap:6, padding:'10px 16px', fontSize:13, fontWeight:600, background:'rgba(59,130,246,0.1)', border:'1px solid rgba(59,130,246,0.3)', color:'#60a5fa', borderRadius:8, textDecoration:'none', cursor:'pointer' }}>🎬 Download Video</a>
+                </div>
+              </div>
             </div>
 
             <div style={{ display:'flex', gap:12, justifyContent:'flex-end', alignItems:'center' }}><span style={{ fontSize:11, color:'#475569', marginRight:'auto' }}>Kassets v{KASSETS_VERSION}</span><button className="btn-secondary" onClick={() => setShowSettings(false)}>Cancel</button><button className="btn-primary" onClick={handleSaveSettings}>Save</button></div>
