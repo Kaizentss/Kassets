@@ -1151,8 +1151,9 @@ const AssetManager = ({ user, onLogout }) => {
       }
       if (s.compress_photos !== undefined) setCompressPhotos(s.compress_photos !== false);
       if (s.default_shipping_location_id) setDefaultShippingLocationId(String(s.default_shipping_location_id));
-      if (s.bot_url) { setBotUrl(s.bot_url); checkBotStatus(s.bot_url); }
+      if (s.bot_url) setBotUrl(s.bot_url);
       if (s.bot_secret) setBotSecret(s.bot_secret);
+      if (s.bot_url || s.bot_secret) checkBotStatus();
       if (s.return_address) setReturnAddress(s.return_address);
     } catch (e) { console.error('Load error:', e); }
   };
