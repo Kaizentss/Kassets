@@ -845,10 +845,12 @@ def start_heartbeat():
                     browser_alive = False
                     try:
                         if label_driver:
-                            label_driver.current_url
+                            cur = label_driver.current_url
                             browser_alive = True
-                    except:
-                        pass
+                        else:
+                            log.warning('Browser check: label_driver is None')
+                    except Exception as bex:
+                        log.warning(f'Browser check failed: {bex}')
                     hb_data = {'secret': bot_secret, 'browser': browser_alive, 'version': BOT_VERSION}
                     # Include job result if we have one
                     if hasattr(start_heartbeat, '_job_result') and start_heartbeat._job_result:
@@ -911,7 +913,7 @@ def start_heartbeat():
                                     log.info(f'Job {j["id"]} done: {"success" if result.get("success") else "failed"}')
                                 threading.Thread(target=process_job, args=(job,), daemon=True).start()
                             else:
-                                log.info('Heartbeat OK')
+                                log.info(f'Heartbeat OK (browser={browser_alive})')
                         else:
                             log.warning(f'Heartbeat response: {resp.status}')
                     except urllib.error.HTTPError as he:
