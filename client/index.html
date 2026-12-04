@@ -2206,7 +2206,7 @@ const AssetManager = ({ user, onLogout }) => {
                     }
                     const lr = await api('/assets/'+editingAsset.id+'/loan-request', { method:'POST', body:JSON.stringify({ includePackage: includePkg }) });
                     const link = window.location.origin + '/loan/' + lr.token;
-                    await navigator.clipboard.writeText(link);
+                    await navigator.clipboard.writeText(link + '\n\nFill this out and we\'ll provide you a shipping label to ship your module to us.\nLet us know once it\'s completed and sent. We\'ll send you a label shortly.');
                     setEditingAsset(prev => ({...prev, _loanStatus:'pending'}));
                     setLinkCopied({ link });
                   } catch(e) { alert(e.message); }
