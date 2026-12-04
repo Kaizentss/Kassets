@@ -15,7 +15,7 @@ The bot fills out shipping labels as DRAFTS only — you review and
 finalize on PirateShip yourself.
 """
 
-BOT_VERSION = '2.9.0'
+BOT_VERSION = '2.10.0'
 
 import json
 import os

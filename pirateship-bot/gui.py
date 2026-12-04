@@ -15,7 +15,7 @@ import json
 import time
 import webbrowser
 
-BOT_VERSION = '2.9.0'
+BOT_VERSION = '2.10.0'
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_FILE = os.path.join(SCRIPT_DIR, 'config.json')

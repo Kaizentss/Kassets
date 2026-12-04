@@ -108,7 +108,7 @@
 const { useState, useEffect } = React;
 
 // ==================== HELPERS ====================
-const KASSETS_VERSION = '2.9.0';
+const KASSETS_VERSION = '2.10.0';
 const api = async (endpoint, options = {}) => {
   const token = localStorage.getItem('kassets_token');
   const res = await fetch('/api' + endpoint, {
