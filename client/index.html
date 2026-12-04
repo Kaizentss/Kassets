@@ -1088,7 +1088,7 @@ const AssetManager = ({ user, onLogout }) => {
       const r = await api('/bot/health');
       setBotVersion(r.botVersion || null);
       if (r.ready) setBotStatus('ready');
-      else if (r.browser) setBotStatus('online');
+      else if (r.status === 'running') setBotStatus('online');
       else setBotStatus('offline');
     } catch(e) { setBotStatus('offline'); }
   };
