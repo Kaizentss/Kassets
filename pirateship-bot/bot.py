@@ -104,10 +104,27 @@ def get_or_create_browser():
     options.add_argument(f'--user-data-dir={PROFILE_DIR}')
     options.add_argument('--no-first-run')
     options.add_argument('--no-default-browser-check')
+    options.add_argument('--hide-crash-restore-bubble')  # Suppress "Chrome didn't shut down correctly"
+    options.add_argument('--disable-session-crashed-bubble')
     # Anti-detection flags to reduce Cloudflare triggers
     options.add_argument('--disable-blink-features=AutomationControlled')
     options.add_experimental_option('excludeSwitches', ['enable-automation'])
     options.add_experimental_option('useAutomationExtension', False)
+
+    # Prevent "Restore pages?" dialog by marking clean exit in profile
+    prefs_file = os.path.join(PROFILE_DIR, 'Default', 'Preferences')
+    try:
+        if os.path.exists(prefs_file):
+            with open(prefs_file, 'r', encoding='utf-8') as pf:
+                prefs = json.load(pf)
+            if prefs.get('profile', {}).get('exit_type') == 'Crashed':
+                prefs['profile']['exit_type'] = 'Normal'
+                prefs['profile']['exited_cleanly'] = True
+                with open(prefs_file, 'w', encoding='utf-8') as pf:
+                    json.dump(prefs, pf)
+                log.info('Fixed Chrome profile exit_type to suppress restore dialog')
+    except:
+        pass
 
     service = ChromeService(ChromeDriverManager().install())
     label_driver = webdriver.Chrome(service=service, options=options)
