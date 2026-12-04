@@ -74,11 +74,17 @@ def get_or_create_browser():
             log.info('Previous Chrome session dead — opening fresh')
             label_driver = None
 
-    # Clean up before opening Chrome
+    # Clean up before opening Chrome — kill both chromedriver AND chrome
     import subprocess as _sp
     try:
         _sp.run(['taskkill', '/f', '/im', 'chromedriver.exe'], capture_output=True)
-        time.sleep(0.5)
+        time.sleep(0.3)
+    except:
+        pass
+    try:
+        _sp.run(['taskkill', '/f', '/im', 'chrome.exe'], capture_output=True)
+        time.sleep(1)
+        log.info('Killed existing Chrome processes')
     except:
         pass
 
