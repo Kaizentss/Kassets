@@ -295,6 +295,17 @@ class BotGUI:
             self.log_message(f"ERROR: {e}")
             messagebox.showerror("Error", f"Could not start bot: {e}")
 
+    def kill_chrome(self):
+        """Kill Chrome and chromedriver processes left by the bot."""
+        try:
+            subprocess.run(['taskkill', '/f', '/im', 'chromedriver.exe'], capture_output=True)
+        except:
+            pass
+        try:
+            subprocess.run(['taskkill', '/f', '/im', 'chrome.exe'], capture_output=True)
+        except:
+            pass
+
     def stop_bot(self):
         if not self.running or not self.bot_process:
             return
@@ -307,13 +318,14 @@ class BotGUI:
                 self.bot_process.kill()
             except:
                 pass
+        self.kill_chrome()
         self.running = False
         self.bot_process = None
         self.start_btn.config(state='normal')
         self.stop_btn.config(state='disabled')
         self.status_label.config(text="● Stopped", style='Offline.TLabel')
         self.update_info()
-        self.log_message("Bot stopped.")
+        self.log_message("Bot stopped. Chrome closed.")
 
     def read_output(self):
         try:
@@ -347,6 +359,9 @@ class BotGUI:
                 self.stop_bot()
             else:
                 return
+        else:
+            # Even if bot isn't running, clean up any leftover Chrome
+            self.kill_chrome()
         self.root.destroy()
 
 
