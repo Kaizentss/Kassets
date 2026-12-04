@@ -716,7 +716,16 @@ module.exports = (db) => {
   router.get('/assets', auth, (req, res) => {
     const companyId = getCompanyId(req);
     if (!companyId) return res.json([]);
-    res.json(db.getAssets(companyId));
+    const assets = db.getAssets(companyId);
+    // Attach shipping contact info (phone, email, name, company) from active loan requests for search
+    for (const a of assets) {
+      const lrs = db.getLoanRequestsForAsset(a.id, companyId);
+      const ready = lrs.find(r => r.status === 'ready' && r.ship_to);
+      if (ready && ready.ship_to) {
+        a.shipContact = { name: ready.ship_to.name, company: ready.ship_to.company, phone: ready.ship_to.phone, email: ready.ship_to.email };
+      }
+    }
+    res.json(assets);
   });
 
   // Search assets by serial number for linking
